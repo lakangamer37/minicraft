@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MiniCraft</title>
+<style>
+  html,body{margin:0;height:100%;overflow:hidden;background:#87ceeb;font-family:system-ui,sans-serif}
+  canvas{display:block}
+  #overlay{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    background:rgba(0,0,0,.55);color:#fff;text-align:center;cursor:pointer;line-height:1.7}
+  #overlay h1{margin:0 0 .5em;font-size:2.4em}
+  #cross{position:fixed;left:50%;top:50%;width:18px;height:18px;margin:-9px 0 0 -9px;pointer-events:none}
+  #cross:before,#cross:after{content:"";position:absolute;background:#fff;mix-blend-mode:difference}
+  #cross:before{left:8px;top:0;width:2px;height:18px}
+  #cross:after{top:8px;left:0;height:2px;width:18px}
+  #bar{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);display:flex;gap:6px}
+  .slot{width:48px;height:48px;border:3px solid #333;border-radius:4px;box-sizing:border-box;
+    display:flex;align-items:flex-end;justify-content:flex-end;padding:2px 4px;color:#fff;font-size:12px;
+    text-shadow:0 0 3px #000}
+  .slot.on{border-color:#fff;transform:scale(1.12)}
+</style>
+</head>
+<body>
+<div id="overlay"><div>
+  <h1>MiniCraft</h1>
+  Clique pour jouer<br>
+  ZQSD / WASD : bouger · Espace : sauter · Souris : regarder<br>
+  Clic gauche : casser · Clic droit : poser · 1-5 ou molette : choisir le bloc
+</div></div>
+<div id="cross"></div>
+<div id="bar"></div>
+
+<script type="importmap">
+{ "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
+</script>
+<script type="module">
+import * as THREE from 'three';
+
+/* ---------- Monde ---------- */
+const CS = 16, W = 64, H = 32, D = 64;
+const world = new Uint8Array(W * H * D);
+const COLORS = [null, 0x5da130, 0x8b5a2b, 0x888888, 0xb8864b, 0xa0412d]; // 1 herbe, 2 terre, 3 pierre, 4 planches, 5 briques
+const inB = (x, y, z) => x >= 0 && x < W && y >= 0 && y < H && z >= 0 && z < D;
+const get = (x, y, z) => inB(x, y, z) ? world[x + W * (z + D * y)] : 0;
+const solid = (x, y, z) => (x < 0 || x >= W || z < 0 || z >= D || y < 0) ? true : get(x, y, z) !== 0;
+
+// Point d'entrée unique pour modifier un bloc : c'est ICI qu'on enverra
+// plus tard l'info au serveur (socket.emit('setBlock', ...)).
+function setBlock(x, y, z, id) {
+  if (!inB(x, y, z)) return;
+  world[x + W * (z + D * y)] = id;
+  const cx = Math.floor(x / CS), cz = Math.floor(z / CS);
+  rebuild(cx, cz);
+  if (x % CS === 0) rebuild(cx - 1, cz);
+  if (x % CS === CS - 1) rebuild(cx + 1, cz);
+  if (z % CS === 0) rebuild(cx, cz - 1);
+  if (z % CS === CS - 1) rebuild(cx, cz + 1);
+}
+
+// Bruit de valeur simple (remplaçable par simplex-noise)
+function hash(x, z) {
+  let h = (Math.imul(x, 374761393) + Math.imul(z, 668265263)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+function vnoise(x, z) {
+  const xi = Math.floor(x), zi = Math.floor(z), xf = x - xi, zf = z - zi;
+  const s = t => t * t * (3 - 2 * t), u = s(xf), v = s(zf);
+  const a = hash(xi, zi), b = hash(xi + 1, zi), c = hash(xi, zi + 1), d = hash(xi + 1, zi + 1);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+const heights = [];
+for (let x = 0; x < W; x++) for (let z = 0; z < D; z++) {
+  const h = Math.floor(6 + vnoise(x / 16, z / 16) * 10 + vnoise(x / 6, z / 6) * 3);
+  heights[x + W * z] = h;
+  for (let y = 0; y <= h; y++) world[x + W * (z + D * y)] = y === h ? 1 : y >= h - 3 ? 2 : 3;
+}
+
+/* ---------- Rendu ---------- */
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x87ceeb);
+scene.fog = new THREE.Fog(0x87ceeb, 30, 70);
+const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.1, 200);
+camera.rotation.order = 'YXZ';
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+const FACES = [
+  { d: [1, 0, 0],  s: 0.8, c: [[1,0,0],[1,1,0],[1,1,1],[1,0,1]] },
+  { d: [-1, 0, 0], s: 0.8, c: [[0,0,0],[0,0,1],[0,1,1],[0,1,0]] },
+  { d: [0, 1, 0],  s: 1.0, c: [[0,1,0],[0,1,1],[1,1,1],[1,1,0]] },
+  { d: [0, -1, 0], s: 0.5, c: [[0,0,0],[1,0,0],[1,0,1],[0,0,1]] },
+  { d: [0, 0, 1],  s: 0.9, c: [[0,0,1],[1,0,1],[1,1,1],[0,1,1]] },
+  { d: [0, 0, -1], s: 0.7, c: [[0,0,0],[0,1,0],[1,1,0],[1,0,0]] },
+];
+const mat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
+const chunks = new Map();
+const tmp = new THREE.Color();
+
+function rebuild(cx, cz) {
+  if (cx < 0 || cz < 0 || cx >= W / CS || cz >= D / CS) return;
+  const key = cx + ',' + cz, old = chunks.get(key);
+  if (old) { scene.remove(old); old.geometry.dispose(); }
+  const pos = [], col = [], idx = [];
+  for (let x = cx * CS; x < (cx + 1) * CS; x++)
+    for (let z = cz * CS; z < (cz + 1) * CS; z++)
+      for (let y = 0; y < H; y++) {
+        const id = get(x, y, z);
+        if (!id) continue;
+        tmp.setHex(COLORS[id]);
+        for (const f of FACES) {
+          if (get(x + f.d[0], y + f.d[1], z + f.d[2])) continue; // face cachée
+          const n = pos.length / 3;
+          for (const c of f.c) {
+            pos.push(x + c[0], y + c[1], z + c[2]);
+            col.push(tmp.r * f.s, tmp.g * f.s, tmp.b * f.s);
+          }
+          idx.push(n, n + 1, n + 2, n, n + 2, n + 3);
+        }
+      }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setIndex(idx);
+  const m = new THREE.Mesh(g, mat);
+  scene.add(m); chunks.set(key, m);
+}
+for (let cx = 0; cx < W / CS; cx++) for (let cz = 0; cz < D / CS; cz++) rebuild(cx, cz);
+
+const outline = new THREE.LineSegments(
+  new THREE.EdgesGeometry(new THREE.BoxGeometry(1.005, 1.005, 1.005)),
+  new THREE.LineBasicMaterial({ color: 0x000000 }));
+outline.visible = false; scene.add(outline);
+
+/* ---------- Joueur ---------- */
+const player = { p: new THREE.Vector3(W / 2, H - 1, D / 2), v: new THREE.Vector3(), ground: false, yaw: 0, pitch: 0 };
+const R = 0.3, HEIGHT = 1.8, EYE = 1.62;
+
+function collides(p) {
+  for (let x = Math.floor(p.x - R); x <= Math.floor(p.x + R); x++)
+    for (let y = Math.floor(p.y); y <= Math.floor(p.y + HEIGHT); y++)
+      for (let z = Math.floor(p.z - R); z <= Math.floor(p.z + R); z++)
+        if (solid(x, y, z)) return true;
+  return false;
+}
+function move(axis, dt) {
+  const d = player.v[axis] * dt;
+  player.p[axis] += d;
+  if (collides(player.p)) {
+    player.p[axis] -= d;
+    if (axis === 'y') player.ground = player.v.y < 0;
+    player.v[axis] = 0;
+  } else if (axis === 'y') player.ground = false;
+}
+
+/* ---------- Entrées ---------- */
+const keys = {};
+let locked = false, slot = 0;
+const overlay = document.getElementById('overlay');
+overlay.addEventListener('click', () => renderer.domElement.requestPointerLock());
+document.addEventListener('pointerlockchange', () => {
+  locked = document.pointerLockElement === renderer.domElement;
+  overlay.style.display = locked ? 'none' : 'flex';
+});
+document.addEventListener('mousemove', e => {
+  if (!locked) return;
+  player.yaw -= e.movementX * 0.002;
+  player.pitch = Math.max(-1.55, Math.min(1.55, player.pitch - e.movementY * 0.002));
+});
+addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code >= 'Digit1' && e.code <= 'Digit5') selectSlot(+e.code.slice(5) - 1);
+});
+addEventListener('keyup', e => keys[e.code] = false);
+addEventListener('wheel', e => selectSlot((slot + (e.deltaY > 0 ? 1 : 4)) % 5));
+addEventListener('contextmenu', e => e.preventDefault());
+
+const bar = document.getElementById('bar');
+for (let i = 1; i <= 5; i++) {
+  const s = document.createElement('div');
+  s.className = 'slot';
+  s.style.background = '#' + COLORS[i].toString(16).padStart(6, '0');
+  s.textContent = i; bar.appendChild(s);
+}
+function selectSlot(i) {
+  slot = i;
+  [...bar.children].forEach((el, j) => el.classList.toggle('on', j === i));
+}
+selectSlot(0);
+
+/* ---------- Visée (DDA voxel) ---------- */
+function raycast(o, d, max = 6) {
+  let x = Math.floor(o.x), y = Math.floor(o.y), z = Math.floor(o.z);
+  const sx = Math.sign(d.x), sy = Math.sign(d.y), sz = Math.sign(d.z);
+  const tdx = sx ? Math.abs(1 / d.x) : Infinity, tdy = sy ? Math.abs(1 / d.y) : Infinity, tdz = sz ? Math.abs(1 / d.z) : Infinity;
+  let tmx = sx ? (sx > 0 ? x + 1 - o.x : o.x - x) * tdx : Infinity;
+  let tmy = sy ? (sy > 0 ? y + 1 - o.y : o.y - y) * tdy : Infinity;
+  let tmz = sz ? (sz > 0 ? z + 1 - o.z : o.z - z) * tdz : Infinity;
+  let px = x, py = y, pz = z, t = 0;
+  while (t <= max) {
+    if (get(x, y, z)) return { hit: [x, y, z], prev: [px, py, pz] };
+    px = x; py = y; pz = z;
+    if (tmx < tmy && tmx < tmz) { x += sx; t = tmx; tmx += tdx; }
+    else if (tmy < tmz) { y += sy; t = tmy; tmy += tdy; }
+    else { z += sz; t = tmz; tmz += tdz; }
+  }
+  return null;
+}
+const dir = new THREE.Vector3();
+const eye = new THREE.Vector3();
+function target() {
+  camera.getWorldDirection(dir);
+  eye.set(player.p.x, player.p.y + EYE, player.p.z);
+  return raycast(eye, dir);
+}
+addEventListener('mousedown', e => {
+  if (!locked) return;
+  const r = target(); if (!r) return;
+  if (e.button === 0) setBlock(...r.hit, 0);
+  else if (e.button === 2) {
+    const [x, y, z] = r.prev;
+    const overlap = x + 1 > player.p.x - R && x < player.p.x + R &&
+                    z + 1 > player.p.z - R && z < player.p.z + R &&
+                    y + 1 > player.p.y && y < player.p.y + HEIGHT;
+    if (!overlap) setBlock(x, y, z, slot + 1);
+  }
+});
+
+/* ---------- Boucle ---------- */
+let last = performance.now();
+function loop(now) {
+  requestAnimationFrame(loop);
+  const dt = Math.min((now - last) / 1000, 0.05); last = now;
+  if (locked) {
+    const f = (keys.KeyW || keys.KeyZ || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
+    const s = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.KeyQ || keys.ArrowLeft ? 1 : 0);
+    const sp = 5, c = Math.cos(player.yaw), sn = Math.sin(player.yaw);
+    player.v.x = (-sn * f + c * s) * sp;
+    player.v.z = (-c * f - sn * s) * sp;
+    if (keys.Space && player.ground) player.v.y = 8;
+  } else { player.v.x = player.v.z = 0; }
+  player.v.y -= 25 * dt;
+  move('x', dt); move('y', dt); move('z', dt);
+  if (player.p.y < -20) player.p.set(W / 2, H - 1, D / 2);
+
+  camera.position.set(player.p.x, player.p.y + EYE, player.p.z);
+  camera.rotation.set(player.pitch, player.yaw, 0);
+
+  const r = locked ? target() : null;
+  outline.visible = !!r;
+  if (r) outline.position.set(r.hit[0] + .5, r.hit[1] + .5, r.hit[2] + .5);
+  renderer.render(scene, camera);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
