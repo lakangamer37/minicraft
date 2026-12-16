@@ -19,17 +19,42 @@
     display:flex;align-items:flex-end;justify-content:flex-end;padding:2px 4px;color:#fff;font-size:12px;
     text-shadow:0 0 3px #000}
   .slot.on{border-color:#fff;transform:scale(1.12)}
+
+  #ui{position:fixed;inset:0;display:none;z-index:5;font:700 calc(var(--s,2)*8px) "Trebuchet MS",Georgia,serif;color:#fff7e0;user-select:none}
+  .scr{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:.6em;overflow:auto;padding:1em 0}
+  .scr.wood{background:repeating-linear-gradient(90deg,rgba(0,0,0,.07) 0 .2em,rgba(255,255,255,.05) .2em .7em,transparent .7em 1.3em),repeating-linear-gradient(0deg,#6b4a2b 0 6em,#2b1a0d 6em 6.25em),#6b4a2b}
+  .scr.pause{background:rgba(25,14,6,.6)}
+  .scr.title{background:radial-gradient(ellipse at center,rgba(20,35,10,.1),rgba(25,14,6,.7))}
+  .scr h2{margin:0 0 .4em;font-size:1.3em;text-shadow:.1em .1em 0 #2b1a0d}
+  .logo{margin:0;font-size:4.5em;letter-spacing:.05em;color:#e0b878;text-shadow:.06em .06em 0 #5e4122,.12em .12em 0 #2b1a0d}
+  .logo b{color:#8fbf5a}
+  .splash{margin:-.8em 0 1em 8em;color:#ffe15a;transform:rotate(-8deg);text-shadow:.1em .1em 0 #3b2d00}
+  .row{display:flex;gap:.6em}
+  .b{position:relative;width:25em;height:2.5em;box-sizing:border-box;border:.2em solid #2b1a0d;border-radius:.3em;font:inherit;color:#fff7e0;text-shadow:.1em .1em 0 #3b2410;background:linear-gradient(#b98b57,#9a6f3f 60%,#7d5830);box-shadow:inset 0 .15em 0 #d9b27c,inset 0 -.2em 0 #5e4122;cursor:pointer;display:flex;align-items:center;justify-content:center;padding:0}
+  .b:hover:not(:disabled):not(.sl){background:linear-gradient(#c99b63,#aa7d4a 60%,#8c6538);color:#ffe9a8}
+  .b:disabled{filter:grayscale(.7) brightness(.6);cursor:not-allowed}
+  .b.half{width:12.2em}
+  .b.conf{color:#ff7b6b}
+  .sl{overflow:hidden;background:linear-gradient(90deg,#6f9a45 var(--p,0%),transparent var(--p,0%)),linear-gradient(#b98b57,#9a6f3f 60%,#7d5830)}
+  .sl input{position:absolute;inset:0;width:100%;height:100%;opacity:0;margin:0;cursor:pointer}
+  .sl span{position:relative;pointer-events:none}
+  .list{width:30em;height:20em;overflow:auto;box-sizing:border-box;background:#2b1a0d;border:.2em solid #a87b4a;border-radius:.3em;padding:.3em}
+  .klist{height:16em;display:flex;flex-direction:column;gap:.3em}
+  .kr{flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 .3em}
+  .item{padding:.5em .8em;border:.15em solid transparent;cursor:pointer}
+  .item small{display:block;color:#b9a47a;font-weight:400}
+  .item.on{border-color:#fff7e0;background:#4a3018}
+  .empty{text-align:center;color:#c9b389;margin:2em 0;font-weight:400}
+  .lbl{width:25em;font-size:.9em;color:#e8cf9f;margin-top:.4em}
+  .in{width:25em;height:2.2em;box-sizing:border-box;background:#2b1a0d;color:#fff7e0;border:.2em solid #a87b4a;border-radius:.3em;font:inherit;padding:0 .6em;outline:0;user-select:text}
+  .in:focus{border-color:#fff7e0}
+  .slot{border:3px solid #2b1a0d;box-shadow:inset 0 0 0 2px #a87b4a}
 </style>
 </head>
 <body>
-<div id="overlay"><div>
-  <h1>MiniCraft</h1>
-  Clique pour jouer<br>
-  ZQSD / WASD : bouger · Espace : sauter · Souris : regarder<br>
-  Clic gauche : casser · Clic droit : poser · 1-5 ou molette : choisir le bloc
-</div></div>
 <div id="cross"></div>
 <div id="bar"></div>
+<div id="ui"></div>
 
 <script type="importmap">
 { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js" } }
@@ -70,12 +95,14 @@ function vnoise(x, z) {
   const a = hash(xi, zi), b = hash(xi + 1, zi), c = hash(xi, zi + 1), d = hash(xi + 1, zi + 1);
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
-const heights = [];
-for (let x = 0; x < W; x++) for (let z = 0; z < D; z++) {
-  const h = Math.floor(6 + vnoise(x / 16, z / 16) * 10 + vnoise(x / 6, z / 6) * 3);
-  heights[x + W * z] = h;
-  for (let y = 0; y <= h; y++) world[x + W * (z + D * y)] = y === h ? 1 : y >= h - 3 ? 2 : 3;
+function gen(seed) {
+  world.fill(0); const o = (seed % 9973) * 1.7;
+  for (let x = 0; x < W; x++) for (let z = 0; z < D; z++) {
+    const h = Math.floor(6 + vnoise(x / 16 + o, z / 16 + o) * 10 + vnoise(x / 6 + o, z / 6 + o) * 3);
+    for (let y = 0; y <= h; y++) world[x + W * (z + D * y)] = y === h ? 1 : y >= h - 3 ? 2 : 3;
+  }
 }
+gen(1);
 
 /* ---------- Rendu ---------- */
 const renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -132,7 +159,8 @@ function rebuild(cx, cz) {
   const m = new THREE.Mesh(g, mat);
   scene.add(m); chunks.set(key, m);
 }
-for (let cx = 0; cx < W / CS; cx++) for (let cz = 0; cz < D / CS; cz++) rebuild(cx, cz);
+const rebuildAll = () => { for (let cx = 0; cx < W / CS; cx++) for (let cz = 0; cz < D / CS; cz++) rebuild(cx, cz); };
+rebuildAll();
 
 const outline = new THREE.LineSegments(
   new THREE.EdgesGeometry(new THREE.BoxGeometry(1.005, 1.005, 1.005)),
@@ -160,40 +188,6 @@ function move(axis, dt) {
   } else if (axis === 'y') player.ground = false;
 }
 
-/* ---------- Entrées ---------- */
-const keys = {};
-let locked = false, slot = 0;
-const overlay = document.getElementById('overlay');
-overlay.addEventListener('click', () => renderer.domElement.requestPointerLock());
-document.addEventListener('pointerlockchange', () => {
-  locked = document.pointerLockElement === renderer.domElement;
-  overlay.style.display = locked ? 'none' : 'flex';
-});
-document.addEventListener('mousemove', e => {
-  if (!locked) return;
-  player.yaw -= e.movementX * 0.002;
-  player.pitch = Math.max(-1.55, Math.min(1.55, player.pitch - e.movementY * 0.002));
-});
-addEventListener('keydown', e => {
-  keys[e.code] = true;
-  if (e.code >= 'Digit1' && e.code <= 'Digit5') selectSlot(+e.code.slice(5) - 1);
-});
-addEventListener('keyup', e => keys[e.code] = false);
-addEventListener('wheel', e => selectSlot((slot + (e.deltaY > 0 ? 1 : 4)) % 5));
-addEventListener('contextmenu', e => e.preventDefault());
-
-const bar = document.getElementById('bar');
-for (let i = 1; i <= 5; i++) {
-  const s = document.createElement('div');
-  s.className = 'slot';
-  s.style.background = '#' + COLORS[i].toString(16).padStart(6, '0');
-  s.textContent = i; bar.appendChild(s);
-}
-function selectSlot(i) {
-  slot = i;
-  [...bar.children].forEach((el, j) => el.classList.toggle('on', j === i));
-}
-selectSlot(0);
 
 /* ---------- Visée (DDA voxel) ---------- */
 function raycast(o, d, max = 6) {
@@ -220,45 +214,198 @@ function target() {
   eye.set(player.p.x, player.p.y + EYE, player.p.z);
   return raycast(eye, dir);
 }
-addEventListener('mousedown', e => {
-  if (!locked) return;
-  const r = target(); if (!r) return;
-  if (e.button === 0) setBlock(...r.hit, 0);
-  else if (e.button === 2) {
-    const [x, y, z] = r.prev;
-    const overlap = x + 1 > player.p.x - R && x < player.p.x + R &&
-                    z + 1 > player.p.z - R && z < player.p.z + R &&
-                    y + 1 > player.p.y && y < player.p.y + HEIGHT;
-    if (!overlap) setBlock(x, y, z, slot + 1);
-  }
-});
+/* ---------- Options, sauvegardes, sons ---------- */
+const DEF = { fov: 70, sens: 100, rd: 6, bright: 50, gui: 2, fps: 260, bob: true, invert: false, fog: true, vol: 100,
+  keys: { forward: 'KeyW', left: 'KeyA', back: 'KeyS', right: 'KeyD', jump: 'Space', attack: 'Mouse0', use: 'Mouse2',
+          s1: 'Digit1', s2: 'Digit2', s3: 'Digit3', s4: 'Digit4', s5: 'Digit5' } };
+let O = {}; try { O = JSON.parse(localStorage.mc_opts) || {}; } catch {}
+O = { ...DEF, ...O, keys: { ...DEF.keys, ...O.keys } };
+const saveOpts = () => { try { localStorage.mc_opts = JSON.stringify(O); } catch {} };
+const ui = document.getElementById('ui'), bar = document.getElementById('bar'), cross = document.getElementById('cross');
+const keys = {}; let locked = false, playing = false, slot = 0, cur = null, capt = null, ctlBack = null, ac;
+
+function snd(f, d) { if (!O.vol) return; try { ac = ac || new AudioContext(); const o = ac.createOscillator(), g = ac.createGain();
+  o.type = 'square'; o.frequency.value = f; g.gain.value = O.vol / 100 * 0.06; o.connect(g); g.connect(ac.destination);
+  o.start(); o.stop(ac.currentTime + d); } catch {} }
+function applyOpts() {
+  camera.fov = O.fov; camera.updateProjectionMatrix();
+  renderer.domElement.style.filter = `brightness(${0.6 + O.bright / 125})`;
+  ui.style.setProperty('--s', O.gui);
+  scene.fog.near = O.fog ? O.rd * 5 : 1e5; scene.fog.far = O.fog ? O.rd * 12 : 2e5;
+}
+for (let i = 1; i <= 5; i++) { const s = document.createElement('div'); s.className = 'slot'; s.style.background = '#' + COLORS[i].toString(16).padStart(6, '0'); bar.appendChild(s); }
+function selectSlot(i) { slot = i; [...bar.children].forEach((e, j) => { e.classList.toggle('on', j === i); e.textContent = j + 1; }); }
+const hud = on => { cross.style.display = bar.style.display = on ? '' : 'none'; };
+
+/* ---------- Touches ---------- */
+let lm; try { navigator.keyboard.getLayoutMap().then(m => lm = m).catch(() => {}); } catch {}
+const KN = { Space: 'Espace', ShiftLeft: 'Maj gauche', ShiftRight: 'Maj droite', ControlLeft: 'Ctrl gauche', AltLeft: 'Alt', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Enter: 'Entrée', Tab: 'Tab', Mouse0: 'Clic gauche', Mouse1: 'Clic molette', Mouse2: 'Clic droit' };
+const label = c => KN[c] || ((lm && lm.get(c)) || c.replace(/^(Key|Digit)/, '')).toUpperCase();
+const ACT = [['forward', 'Avancer'], ['left', 'Aller à gauche'], ['back', 'Reculer'], ['right', 'Aller à droite'], ['jump', 'Sauter'],
+  ['attack', 'Attaquer / Détruire'], ['use', 'Utiliser / Poser un bloc'], ['s1', 'Emplacement 1'], ['s2', 'Emplacement 2'], ['s3', 'Emplacement 3'], ['s4', 'Emplacement 4'], ['s5', 'Emplacement 5']];
+
+function act(c) {
+  if (!playing || !locked) return; const K = O.keys;
+  if (c === K.attack) { const r = target(); if (r) { setBlock(...r.hit, 0); snd(110, .08); } }
+  if (c === K.use) { const r = target(); if (r) { const [x, y, z] = r.prev;
+    const ov = x + 1 > player.p.x - R && x < player.p.x + R && z + 1 > player.p.z - R && z < player.p.z + R && y + 1 > player.p.y && y < player.p.y + HEIGHT;
+    if (!ov) { setBlock(x, y, z, slot + 1); snd(240, .06); } } }
+  for (let i = 1; i <= 5; i++) if (c === K['s' + i]) selectSlot(i - 1);
+}
+function bind(c) { if (!capt) return false; if (c !== 'Escape') O.keys[capt] = c; saveOpts(); controls(ctlBack); return true; }
+addEventListener('keydown', e => { if (bind(e.code)) { e.preventDefault(); return; } keys[e.code] = true; if (!e.repeat) act(e.code); if (playing && e.code === 'Space') e.preventDefault(); });
+addEventListener('keyup', e => keys[e.code] = false);
+addEventListener('mousedown', e => { if (bind('Mouse' + e.button)) return; keys['Mouse' + e.button] = true; act('Mouse' + e.button); });
+addEventListener('mouseup', e => keys['Mouse' + e.button] = false);
+addEventListener('wheel', e => { if (playing && locked) selectSlot((slot + (e.deltaY > 0 ? 1 : 4)) % 5); });
+addEventListener('contextmenu', e => e.preventDefault());
+document.addEventListener('mousemove', e => { if (!locked || !playing) return; const k = 0.002 * O.sens / 100;
+  player.yaw -= e.movementX * k; player.pitch = Math.max(-1.55, Math.min(1.55, player.pitch + (O.invert ? 1 : -1) * e.movementY * k)); });
+document.addEventListener('pointerlockchange', () => { locked = document.pointerLockElement === renderer.domElement; if (!locked && playing && ui.style.display === 'none') pause(); });
+document.addEventListener('pointerlockerror', () => { if (playing && ui.style.display === 'none') pause(); });
+
+/* ---------- Composants de menu ---------- */
+const el = (t, c, h) => { const e = document.createElement(t); if (c) e.className = c; if (h != null) e.innerHTML = h; return e; };
+const btn = (t, fn, c = '') => { const b = el('button', 'b ' + c, t); b.onclick = () => { snd(500, .04); fn && fn(); }; if (!fn) b.disabled = true; return b; };
+const row = (...k) => { const r = el('div', 'row'); r.append(...k); return r; };
+function screen(c, ...k) { ui.replaceChildren(); const s = el('div', 'scr ' + c); s.append(...k); ui.append(s); ui.style.display = 'block'; }
+function slider(label, key, min, max, fmt = v => v, cls = 'half') {
+  const l = el('label', 'b sl ' + cls), i = el('input'), t = el('span');
+  i.type = 'range'; i.min = min; i.max = max; i.value = O[key]; l.append(t, i);
+  const up = () => { O[key] = +i.value; l.style.setProperty('--p', (i.value - min) / (max - min) * 100 + '%'); t.textContent = label + ' : ' + fmt(O[key]); };
+  i.oninput = () => { up(); saveOpts(); if (key !== 'gui') applyOpts(); }; i.onchange = applyOpts; up(); return l;
+}
+function toggle(label, key, cls = 'half') {
+  const b = btn('', () => { O[key] = !O[key]; set(); applyOpts(); saveOpts(); }, cls);
+  const set = () => b.textContent = label + ' : ' + (O[key] ? 'Oui' : 'Non'); set(); return b;
+}
+
+/* ---------- Menus ---------- */
+function title() {
+  playing = false; cur = null; hud(false);
+  screen('title', el('h1', 'logo', 'MINI<b>CRAFT</b>'), el('p', 'splash', 'Taillé dans le chêne !'),
+    btn('Solo', worldList), btn('Multijoueur', multi), btn('Minecraft Realms'),
+    row(btn('Options...', () => options(title), 'half'), btn('Quitter le jeu', quit, 'half')));
+}
+function multi() {
+  screen('wood', el('h2', null, 'Jouer en multijoueur'),
+    el('div', 'list', '<p class="empty">Aucun serveur pour l\'instant.<br>Le multijoueur arrive bientôt !</p>'),
+    row(btn('Rejoindre le serveur', null, 'half'), btn('Connexion directe', null, 'half')),
+    row(btn('Ajouter un serveur', null, 'half'), btn('Actualiser', null, 'half')), btn('Annuler', title));
+}
+function quit() { screen('wood', el('h2', null, 'À bientôt !'), el('p', 'empty', 'Tu peux fermer cet onglet.<br>Tes mondes sont sauvegardés.'), btn('Retour au menu', title)); }
+
+function options(back) {
+  const again = () => options(back);
+  screen('wood', el('h2', null, 'Options'),
+    row(slider('FOV', 'fov', 30, 110, v => v === 70 ? 'Normal' : v), btn('Difficulté : Normal', null, 'half')),
+    row(btn('Paramètres en ligne...', null, 'half'), btn('Personnalisation du skin...', null, 'half')),
+    row(btn('Musique et sons...', () => sounds(again), 'half'), btn('Paramètres vidéo...', () => video(again), 'half')),
+    row(btn('Commandes...', () => controls(again), 'half'), btn('Langue...', null, 'half')),
+    row(btn('Paramètres du chat...', null, 'half'), btn('Packs de ressources...', null, 'half')),
+    row(btn('Accessibilité...', null, 'half'), btn('Télémétrie...', null, 'half')),
+    btn('Terminé', back));
+}
+function sounds(back) { screen('wood', el('h2', null, 'Musique et sons'), slider('Volume principal', 'vol', 0, 100, v => v ? v + '%' : 'OFF', ''), btn('Terminé', back)); }
+function video(back) {
+  const fs = btn('', () => { document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
+    setTimeout(() => fs.textContent = 'Plein écran : ' + (document.fullscreenElement ? 'Oui' : 'Non'), 400); });
+  fs.textContent = 'Plein écran : ' + (document.fullscreenElement ? 'Oui' : 'Non');
+  screen('wood', el('h2', null, 'Paramètres vidéo'),
+    row(slider("Distance d'affichage", 'rd', 2, 16, v => v + ' chunks'), slider('Framerate max', 'fps', 30, 260, v => v >= 260 ? 'Illimité' : v + ' FPS')),
+    row(slider('Luminosité', 'bright', 0, 100, v => v === 0 ? 'Sombre' : v === 100 ? 'Éclatant' : v + '%'), slider("Échelle de l'interface", 'gui', 1, 4, v => v + 'x')),
+    row(toggle('Balancement de la vue', 'bob'), toggle('Brouillard', 'fog')), fs, btn('Terminé', back));
+}
+function controls(back) {
+  ctlBack = back; capt = null; const list = el('div', 'list klist');
+  ACT.forEach(([a, n]) => {
+    const dup = ACT.some(([b]) => b !== a && O.keys[b] === O.keys[a]);
+    const kb = btn(label(O.keys[a]), () => { capt = a; kb.textContent = '> ' + label(O.keys[a]) + ' <'; }, 'half' + (dup ? ' conf' : ''));
+    const r = el('div', 'kr'); r.append(el('span', null, n), kb); list.append(r);
+  });
+  screen('wood', el('h2', null, 'Commandes'),
+    row(slider('Sensibilité de la souris', 'sens', 0, 200, v => v + '%'), toggle('Inverser la souris', 'invert')), list,
+    row(btn('Réinitialiser', () => { O.keys = { ...DEF.keys }; saveOpts(); controls(back); }, 'half'), btn('Terminé', back, 'half')));
+}
+
+/* ---------- Mondes ---------- */
+const enc = a => { const o = []; let v = a[0], n = 1; for (let i = 1; i < a.length; i++) { if (a[i] === v) n++; else { o.push(v, n); v = a[i]; n = 1; } } o.push(v, n); return o; };
+const dec = o => { let i = 0; for (let k = 0; k < o.length; k += 2) { world.fill(o[k], i, i + o[k + 1]); i += o[k + 1]; } };
+const listWorlds = () => Object.keys(localStorage).filter(k => k.startsWith('mcw_')).map(k => { try { return JSON.parse(localStorage[k]); } catch {} }).filter(Boolean).sort((a, b) => b.played - a.played);
+const seedNum = s => { let h = 7; for (const c of s) h = (Math.imul(h, 31) + c.charCodeAt(0)) | 0; return Math.abs(h); };
+function spawnY(x, z) { let y = H - 1; while (y > 0 && !get(x, y, z)) y--; return y + 1; }
+function saveWorld() {
+  if (!cur) return;
+  const r = { ...cur, played: Date.now(), data: enc(world), player: { x: player.p.x, y: player.p.y, z: player.p.z, yaw: player.yaw, pitch: player.pitch } };
+  try { localStorage['mcw_' + cur.id] = JSON.stringify(r); } catch { alert('Sauvegarde impossible : stockage du navigateur plein.'); }
+}
+function worldList() {
+  let sel = null; const list = el('div', 'list'), ws = listWorlds();
+  if (!ws.length) list.innerHTML = '<p class="empty">Aucun monde. Crées-en un !</p>';
+  ws.forEach(w => {
+    const it = el('div', 'item'); it.textContent = w.name;
+    const sm = el('small'); sm.textContent = new Date(w.played).toLocaleString() + ' · graine ' + w.seed; it.append(sm);
+    it.onclick = () => { sel = w; list.querySelectorAll('.item').forEach(x => x.classList.toggle('on', x === it)); go.disabled = del.disabled = false; };
+    it.ondblclick = () => startWorld(w); list.append(it);
+  });
+  const go = btn('Jouer au monde sélectionné', () => startWorld(sel));
+  const del = btn('Supprimer', () => { if (sel && confirm('Supprimer « ' + sel.name + ' » ?')) { localStorage.removeItem('mcw_' + sel.id); worldList(); } }, 'half');
+  go.disabled = del.disabled = true;
+  screen('wood', el('h2', null, 'Sélectionner un monde'), list, go, row(btn('Créer un nouveau monde', createWorld, 'half'), del), btn('Retour', title));
+}
+function createWorld() {
+  const nm = el('input', 'in'), sd = el('input', 'in'); nm.value = 'Nouveau monde'; nm.maxLength = 32; sd.placeholder = 'Aléatoire';
+  screen('wood', el('h2', null, 'Créer un nouveau monde'), el('div', 'lbl', 'Nom du monde'), nm, el('div', 'lbl', 'Graine du générateur de monde'), sd,
+    btn('Mode de jeu : Créatif'),
+    btn('Créer un nouveau monde', () => startWorld({ id: Date.now().toString(36), name: nm.value.trim() || 'Nouveau monde', seed: sd.value.trim() || String(Math.floor(Math.random() * 1e9)), played: Date.now() })),
+    btn('Annuler', worldList));
+}
+function startWorld(w) {
+  cur = w; if (w.data) dec(w.data); else gen(seedNum(w.seed));
+  rebuildAll();
+  const q = w.player || { x: W / 2 + .5, y: spawnY(W / 2, D / 2) + .1, z: D / 2 + .5, yaw: 0, pitch: 0 };
+  player.p.set(q.x, q.y, q.z); player.v.set(0, 0, 0); player.yaw = q.yaw; player.pitch = q.pitch;
+  saveWorld(); playing = true; hud(true); selectSlot(slot); resume();
+}
+function resume() { ui.style.display = 'none'; renderer.domElement.requestPointerLock(); }
+function pause() {
+  screen('pause', el('h2', null, 'Menu du jeu'), btn('Retour au jeu', resume),
+    row(btn('Progrès', null, 'half'), btn('Statistiques', null, 'half')),
+    row(btn('Options...', () => options(pause), 'half'), btn('Ouvrir sur le LAN', null, 'half')),
+    btn('Sauvegarder et quitter', () => { saveWorld(); title(); }));
+}
 
 /* ---------- Boucle ---------- */
-let last = performance.now();
+let last = performance.now(), tt = 0;
 function loop(now) {
   requestAnimationFrame(loop);
-  const dt = Math.min((now - last) / 1000, 0.05); last = now;
-  if (locked) {
-    const f = (keys.KeyW || keys.KeyZ || keys.ArrowUp ? 1 : 0) - (keys.KeyS || keys.ArrowDown ? 1 : 0);
-    const s = (keys.KeyD || keys.ArrowRight ? 1 : 0) - (keys.KeyA || keys.KeyQ || keys.ArrowLeft ? 1 : 0);
-    const sp = 5, c = Math.cos(player.yaw), sn = Math.sin(player.yaw);
-    player.v.x = (-sn * f + c * s) * sp;
-    player.v.z = (-c * f - sn * s) * sp;
-    if (keys.Space && player.ground) player.v.y = 8;
-  } else { player.v.x = player.v.z = 0; }
-  player.v.y -= 25 * dt;
-  move('x', dt); move('y', dt); move('z', dt);
-  if (player.p.y < -20) player.p.set(W / 2, H - 1, D / 2);
-
-  camera.position.set(player.p.x, player.p.y + EYE, player.p.z);
-  camera.rotation.set(player.pitch, player.yaw, 0);
-
-  const r = locked ? target() : null;
-  outline.visible = !!r;
-  if (r) outline.position.set(r.hit[0] + .5, r.hit[1] + .5, r.hit[2] + .5);
+  if (O.fps < 260 && now - last < 1000 / O.fps - 1) return;
+  const dt = Math.min((now - last) / 1000, 0.05); last = now; tt += dt;
+  const K = O.keys;
+  chunks.forEach((m, k) => { const [a, b] = k.split(','); m.visible = !playing || Math.hypot(a * CS + 8 - player.p.x, b * CS + 8 - player.p.z) <= O.rd * CS + 8; });
+  if (playing) {
+    if (locked) {
+      const f = (keys[K.forward] ? 1 : 0) - (keys[K.back] ? 1 : 0), s = (keys[K.right] ? 1 : 0) - (keys[K.left] ? 1 : 0);
+      const c = Math.cos(player.yaw), sn = Math.sin(player.yaw);
+      player.v.x = (-sn * f + c * s) * 5; player.v.z = (-c * f - sn * s) * 5;
+      if (keys[K.jump] && player.ground) player.v.y = 8;
+      player.v.y -= 25 * dt;
+      move('x', dt); move('y', dt); move('z', dt);
+      if (player.p.y < -20) player.p.set(W / 2, H - 1, D / 2);
+    }
+    const bob = O.bob && locked && player.ground && Math.abs(player.v.x) + Math.abs(player.v.z) > 0.1 ? Math.sin(tt * 12) * 0.04 : 0;
+    camera.position.set(player.p.x, player.p.y + EYE + bob, player.p.z);
+    camera.rotation.set(player.pitch, player.yaw, 0);
+  } else {
+    const a = tt * 0.06; camera.position.set(W / 2 + Math.cos(a) * 46, 26, D / 2 + Math.sin(a) * 46); camera.lookAt(W / 2, 6, D / 2);
+  }
+  const r = playing && locked ? target() : null;
+  outline.visible = !!r; if (r) outline.position.set(r.hit[0] + .5, r.hit[1] + .5, r.hit[2] + .5);
   renderer.render(scene, camera);
 }
-requestAnimationFrame(loop);
+setInterval(() => { if (playing) saveWorld(); }, 30000);
+addEventListener('beforeunload', () => { if (playing) saveWorld(); });
+selectSlot(0); applyOpts(); hud(false); title(); requestAnimationFrame(loop);
 </script>
 </body>
 </html>
