@@ -49,11 +49,24 @@
   .in{width:25em;height:2.2em;box-sizing:border-box;background:#2b1a0d;color:#fff7e0;border:.2em solid #a87b4a;border-radius:.3em;font:inherit;padding:0 .6em;outline:0;user-select:text}
   .in:focus{border-color:#fff7e0}
   .slot{border:3px solid #2b1a0d;box-shadow:inset 0 0 0 2px #a87b4a}
+
+  #hud{position:fixed;bottom:12px;left:50%;transform:translateX(-50%);display:none;flex-direction:column;align-items:center;gap:6px}
+  #hud #bar{position:static;transform:none;gap:3px;background:#2b1a0d;padding:3px;border:3px solid #5e4122;border-radius:4px}
+  #stats{display:flex;justify-content:space-between;width:100%}
+  #hp,#fd{display:flex}#fd{flex-direction:row-reverse}
+  #stats img{width:22px;height:20px;image-rendering:pixelated}
+  .slot{width:46px;height:46px;position:relative;box-sizing:border-box;background:#7a5632;border:3px solid #4a3018;box-shadow:inset 0 0 0 2px #9a7244;padding:0;transform:none}
+  .slot.on{border-color:#fff7e0;box-shadow:0 0 0 2px #fff;transform:none}
+  .ic{position:absolute;inset:5px;image-rendering:pixelated}
+  .cnt{position:absolute;right:3px;bottom:0;color:#fff;text-shadow:1px 1px 0 #000;font:700 13px monospace}
+  #dbg{position:fixed;left:8px;top:8px;color:#fff;font:12px monospace;text-shadow:1px 1px 0 #000;pointer-events:none;white-space:pre;z-index:4}
+  .scr.death{background:rgba(120,10,10,.55)}
 </style>
 </head>
 <body>
 <div id="cross"></div>
-<div id="bar"></div>
+<div id="hud"><div id="stats"><div id="hp"></div><div id="fd"></div></div><div id="bar"></div></div>
+<div id="dbg"></div>
 <div id="ui"></div>
 
 <script type="importmap">
@@ -62,162 +75,159 @@
 <script type="module">
 import * as THREE from 'three';
 
-/* ---------- Monde ---------- */
-const CS = 16, W = 64, H = 32, D = 64;
-const world = new Uint8Array(W * H * D);
-const COLORS = [null, 0x5da130, 0x8b5a2b, 0x888888, 0xb8864b, 0xa0412d]; // 1 herbe, 2 terre, 3 pierre, 4 planches, 5 briques
-const inB = (x, y, z) => x >= 0 && x < W && y >= 0 && y < H && z >= 0 && z < D;
-const get = (x, y, z) => inB(x, y, z) ? world[x + W * (z + D * y)] : 0;
-const solid = (x, y, z) => (x < 0 || x >= W || z < 0 || z >= D || y < 0) ? true : get(x, y, z) !== 0;
-
-// Point d'entrée unique pour modifier un bloc : c'est ICI qu'on enverra
-// plus tard l'info au serveur (socket.emit('setBlock', ...)).
-function setBlock(x, y, z, id) {
-  if (!inB(x, y, z)) return;
-  world[x + W * (z + D * y)] = id;
-  const cx = Math.floor(x / CS), cz = Math.floor(z / CS);
-  rebuild(cx, cz);
-  if (x % CS === 0) rebuild(cx - 1, cz);
-  if (x % CS === CS - 1) rebuild(cx + 1, cz);
-  if (z % CS === 0) rebuild(cx, cz - 1);
-  if (z % CS === CS - 1) rebuild(cx, cz + 1);
-}
-
-// Bruit de valeur simple (remplaçable par simplex-noise)
-function hash(x, z) {
-  let h = (Math.imul(x, 374761393) + Math.imul(z, 668265263)) | 0;
-  h = Math.imul(h ^ (h >>> 13), 1274126177);
-  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
-}
+/* ---------- Monde infini ---------- */
+const CS = 16, H = 64, TN = 11, TL = 16, APPLE = 20;
+let SI = 1, SO = 1.7;
+const setSeed = s => { SI = s % 100000; SO = (s % 9973) * 1.7; };
+function hash(x, z) { let h = (Math.imul(x, 374761393) + Math.imul(z, 668265263)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
 function vnoise(x, z) {
-  const xi = Math.floor(x), zi = Math.floor(z), xf = x - xi, zf = z - zi;
-  const s = t => t * t * (3 - 2 * t), u = s(xf), v = s(zf);
+  const xi = Math.floor(x), zi = Math.floor(z), xf = x - xi, zf = z - zi, f = t => t * t * (3 - 2 * t), u = f(xf), v = f(zf);
   const a = hash(xi, zi), b = hash(xi + 1, zi), c = hash(xi, zi + 1), d = hash(xi + 1, zi + 1);
   return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
 }
-function gen(seed) {
-  world.fill(0); const o = (seed % 9973) * 1.7;
-  for (let x = 0; x < W; x++) for (let z = 0; z < D; z++) {
-    const h = Math.floor(6 + vnoise(x / 16 + o, z / 16 + o) * 10 + vnoise(x / 6 + o, z / 6 + o) * 3);
-    for (let y = 0; y <= h; y++) world[x + W * (z + D * y)] = y === h ? 1 : y >= h - 3 ? 2 : 3;
-  }
-}
-gen(1);
+const heightAt = (x, z) => Math.floor(24 + vnoise(x / 48 + SO, z / 48 + SO) * 22 + vnoise(x / 20 + SO, z / 20 + SO) * 8 + vnoise(x / 7 + SO, z / 7 + SO) * 2.5);
+const sandAt = (x, z) => vnoise(x / 9 - SO, z / 9 + SO) > 0.78;
+const BT = { 1: [0, 1, 2], 2: [2, 2, 2], 3: [3, 3, 3], 4: [5, 4, 5], 5: [6, 6, 6], 6: [7, 7, 7], 7: [8, 8, 8], 8: [9, 9, 9] }; // haut, côté, bas
 
-/* ---------- Rendu ---------- */
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-renderer.setSize(innerWidth, innerHeight);
-document.body.appendChild(renderer.domElement);
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x87ceeb);
-scene.fog = new THREE.Fog(0x87ceeb, 30, 70);
-const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.1, 200);
-camera.rotation.order = 'YXZ';
-addEventListener('resize', () => {
-  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
-  renderer.setSize(innerWidth, innerHeight);
-});
+/* Textures procédurales (atlas 16x16) */
+const ATL = document.createElement('canvas'); ATL.width = TL * TN; ATL.height = TL;
+{
+  const g = ATL.getContext('2d'), im = g.createImageData(TL * TN, TL), d = im.data;
+  const rn = (x, y, s) => { let h = Math.imul(x * 73856093 ^ y * 19349663 ^ s * 83492791, 2654435761); h ^= h >>> 15; h = Math.imul(h, 2246822519); h ^= h >>> 13; return (h >>> 0) / 4294967296; };
+  const tile = (t, f) => { for (let y = 0; y < TL; y++) for (let x = 0; x < TL; x++) { const c = f(x, y, rn(x, y, t + 1)), i = (y * TL * TN + t * TL + x) * 4; d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = c[3] ?? 255; } };
+  const v = (c, n, k) => c.map(q => q + (n - .5) * k);
+  tile(0, (x, y, n) => v([92, 150, 50], n, 36));
+  tile(1, (x, y, n) => y < 3 + Math.floor(rn(x, 0, 50) * 3) ? v([92, 150, 50], n, 36) : v([134, 96, 67], n, 34));
+  tile(2, (x, y, n) => n > .94 ? v([105, 76, 52], n, 10) : v([134, 96, 67], n, 34));
+  tile(3, (x, y, n) => n > .9 ? v([100, 100, 100], n, 10) : v([128, 128, 128], n, 26));
+  tile(4, (x, y, n) => { const k = .85 + .15 * Math.sin(x * 2.1 + rn(x, 1, 9) * 4); return v([108 * k, 84 * k, 52 * k], n, 16); });
+  tile(5, (x, y, n) => { const r = Math.hypot(x - 7.5, y - 7.5), e = Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5)) > 6.2;
+    return e ? v([100, 78, 48], n, 14) : Math.sin(r * 1.7) > .2 ? v([186, 150, 92], n, 14) : v([160, 124, 72], n, 14); });
+  tile(6, (x, y, n) => n > .8 ? v([30, 85, 28], n, 10) : v([52, 128, 40], n, 44));
+  tile(7, (x, y, n) => { const j = y % 4 === 3 || (x === ((y >> 2) & 1 ? 3 : 11)), k = j ? .7 : 1; return v([178 * k, 138 * k, 84 * k], n, 16); });
+  tile(8, (x, y, n) => ((y % 4 === 3) || ((x + ((y >> 2) & 1 ? 4 : 0)) % 8 === 7)) ? v([170, 166, 158], n, 16) : v([152, 68, 52], n, 30));
+  tile(9, (x, y, n) => v([221, 208, 148], n, 16));
+  tile(10, (x, y, n) => { const dd = Math.hypot(x - 7.5, y - 9);
+    if ((y === 2 || y === 3) && (x === 7 || x === 8)) return [96, 60, 30];
+    if (y === 3 && x >= 9 && x <= 11) return [60, 150, 40];
+    if (dd < 5.2) return n > .5 && x < 7 && y < 9 ? [240, 90, 80] : v([200, 35, 35], n, 20);
+    return [0, 0, 0, 0]; });
+  g.putImageData(im, 0, 0);
+}
+const ATLURL = ATL.toDataURL();
+const atlasTex = new THREE.CanvasTexture(ATL);
+atlasTex.magFilter = atlasTex.minFilter = THREE.NearestFilter; atlasTex.generateMipmaps = false; atlasTex.colorSpace = THREE.SRGBColorSpace;
+
+/* Chunks */
+const edits = new Map(), cdata = new Map(), meshes = new Map(), ck = (x, z) => x + ',' + z;
+function genChunk(cx, cz) {
+  const d = new Uint8Array(CS * CS * H), X0 = cx * CS, Z0 = cz * CS; let mh = 0;
+  for (let lz = 0; lz < CS; lz++) for (let lx = 0; lx < CS; lx++) {
+    const x = X0 + lx, z = Z0 + lz, h = heightAt(x, z), sand = h < 34 && sandAt(x, z); if (h > mh) mh = h;
+    for (let y = 0; y <= h; y++) d[lx + CS * (lz + CS * y)] = y === h ? (sand ? 8 : 1) : y >= h - 3 ? (sand ? 8 : 2) : 3;
+  }
+  const put = (x, y, z, id, over) => { const lx = x - X0, lz = z - Z0; if (lx < 0 || lx >= CS || lz < 0 || lz >= CS || y >= H) return; const i = lx + CS * (lz + CS * y); if (over || !d[i]) d[i] = id; };
+  for (let ox = X0 - 2; ox < X0 + CS + 2; ox++) for (let oz = Z0 - 2; oz < Z0 + CS + 2; oz++) { // arbres
+    if (hash(ox + SI * 7, oz + SI * 13) >= 0.012) continue;
+    const h = heightAt(ox, oz); if (h < 27 || (h < 34 && sandAt(ox, oz))) continue;
+    const th = 4 + Math.floor(hash(oz + SI, ox) * 3);
+    for (let dy = th - 2; dy <= th + 1; dy++) { const r = dy >= th ? 1 : 2;
+      for (let dx = -r; dx <= r; dx++) for (let dz = -r; dz <= r; dz++) { if (Math.abs(dx) === r && Math.abs(dz) === r && hash(ox + dx, oz + dz + dy) < .45) continue; put(ox + dx, h + dy, oz + dz, 5); } }
+    for (let dy = 1; dy <= th; dy++) put(ox, h + dy, oz, 4, true);
+  }
+  const e = edits.get(ck(cx, cz)); if (e) for (const [i, v] of e) d[i] = v;
+  d.top = Math.min(H, mh + 9); return d;
+}
+function chunk(cx, cz) { const k = ck(cx, cz); let d = cdata.get(k); if (!d) cdata.set(k, d = genChunk(cx, cz)); return d; }
+const get = (x, y, z) => y < 0 || y >= H ? 0 : chunk(x >> 4, z >> 4)[(x & 15) + CS * ((z & 15) + CS * y)];
+const solid = (x, y, z) => y < 0 || get(x, y, z) !== 0;
 
 const FACES = [
-  { d: [1, 0, 0],  s: 0.8, c: [[1,0,0],[1,1,0],[1,1,1],[1,0,1]] },
-  { d: [-1, 0, 0], s: 0.8, c: [[0,0,0],[0,0,1],[0,1,1],[0,1,0]] },
-  { d: [0, 1, 0],  s: 1.0, c: [[0,1,0],[0,1,1],[1,1,1],[1,1,0]] },
-  { d: [0, -1, 0], s: 0.5, c: [[0,0,0],[1,0,0],[1,0,1],[0,0,1]] },
-  { d: [0, 0, 1],  s: 0.9, c: [[0,0,1],[1,0,1],[1,1,1],[0,1,1]] },
-  { d: [0, 0, -1], s: 0.7, c: [[0,0,0],[0,1,0],[1,1,0],[1,0,0]] },
-];
-const mat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
-const chunks = new Map();
-const tmp = new THREE.Color();
-
-function rebuild(cx, cz) {
-  if (cx < 0 || cz < 0 || cx >= W / CS || cz >= D / CS) return;
-  const key = cx + ',' + cz, old = chunks.get(key);
-  if (old) { scene.remove(old); old.geometry.dispose(); }
-  const pos = [], col = [], idx = [];
-  for (let x = cx * CS; x < (cx + 1) * CS; x++)
-    for (let z = cz * CS; z < (cz + 1) * CS; z++)
-      for (let y = 0; y < H; y++) {
-        const id = get(x, y, z);
-        if (!id) continue;
-        tmp.setHex(COLORS[id]);
-        for (const f of FACES) {
-          if (get(x + f.d[0], y + f.d[1], z + f.d[2])) continue; // face cachée
-          const n = pos.length / 3;
-          for (const c of f.c) {
-            pos.push(x + c[0], y + c[1], z + c[2]);
-            col.push(tmp.r * f.s, tmp.g * f.s, tmp.b * f.s);
-          }
-          idx.push(n, n + 1, n + 2, n, n + 2, n + 3);
-        }
-      }
+  { d: [1, 0, 0], s: .8, c: [[1,0,0],[1,1,0],[1,1,1],[1,0,1]] }, { d: [-1, 0, 0], s: .8, c: [[0,0,0],[0,0,1],[0,1,1],[0,1,0]] },
+  { d: [0, 1, 0], s: 1, c: [[0,1,0],[0,1,1],[1,1,1],[1,1,0]] }, { d: [0, -1, 0], s: .5, c: [[0,0,0],[1,0,0],[1,0,1],[0,0,1]] },
+  { d: [0, 0, 1], s: .9, c: [[0,0,1],[1,0,1],[1,1,1],[0,1,1]] }, { d: [0, 0, -1], s: .7, c: [[0,0,0],[0,1,0],[1,1,0],[1,0,0]] }];
+const mat = new THREE.MeshBasicMaterial({ map: atlasTex, vertexColors: true, side: THREE.DoubleSide });
+function mesh(cx, cz) {
+  const k = ck(cx, cz), old = meshes.get(k); if (old) { scene.remove(old); old.geometry.dispose(); }
+  const d = chunk(cx, cz), pos = [], col = [], uv = [], idx = [], X0 = cx * CS, Z0 = cz * CS;
+  const nb = (lx, y, lz) => y < 0 ? 1 : y >= H ? 0 : (lx >= 0 && lx < CS && lz >= 0 && lz < CS) ? d[lx + CS * (lz + CS * y)] : get(X0 + lx, y, Z0 + lz);
+  for (let y = 0; y < d.top; y++) for (let lz = 0; lz < CS; lz++) for (let lx = 0; lx < CS; lx++) {
+    const id = d[lx + CS * (lz + CS * y)]; if (!id) continue; const bt = BT[id];
+    for (let f = 0; f < 6; f++) { const F = FACES[f]; if (nb(lx + F.d[0], y + F.d[1], lz + F.d[2])) continue;
+      const t = f === 2 ? bt[0] : f === 3 ? bt[2] : bt[1], n = pos.length / 3;
+      for (const c of F.c) { pos.push(X0 + lx + c[0], y + c[1], Z0 + lz + c[2]); col.push(F.s, F.s, F.s);
+        uv.push((t + .01 + (f < 2 ? c[2] : c[0]) * .98) / TN, .01 + (f === 2 || f === 3 ? c[2] : c[1]) * .98); }
+      idx.push(n, n + 1, n + 2, n, n + 2, n + 3); } }
   const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-  g.setIndex(idx);
-  const m = new THREE.Mesh(g, mat);
-  scene.add(m); chunks.set(key, m);
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+  const m = new THREE.Mesh(g, mat); scene.add(m); meshes.set(k, m);
 }
-const rebuildAll = () => { for (let cx = 0; cx < W / CS; cx++) for (let cz = 0; cz < D / CS; cz++) rebuild(cx, cz); };
-rebuildAll();
+const remesh = (cx, cz) => { if (meshes.has(ck(cx, cz))) mesh(cx, cz); };
+function setBlock(x, y, z, id) { // point d'entrée unique pour le futur multijoueur
+  if (y < 0 || y >= H) return;
+  const cx = x >> 4, cz = z >> 4, i = (x & 15) + CS * ((z & 15) + CS * y), d = chunk(cx, cz); d[i] = id; if (y >= d.top) d.top = y + 1;
+  const k = ck(cx, cz); let e = edits.get(k); if (!e) edits.set(k, e = new Map()); e.set(i, id);
+  remesh(cx, cz); if ((x & 15) === 0) remesh(cx - 1, cz); if ((x & 15) === 15) remesh(cx + 1, cz); if ((z & 15) === 0) remesh(cx, cz - 1); if ((z & 15) === 15) remesh(cx, cz + 1);
+}
 
-const outline = new THREE.LineSegments(
-  new THREE.EdgesGeometry(new THREE.BoxGeometry(1.005, 1.005, 1.005)),
-  new THREE.LineBasicMaterial({ color: 0x000000 }));
+/* Rendu */
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(innerWidth, innerHeight); document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene(); scene.background = new THREE.Color(0x87ceeb); scene.fog = new THREE.Fog(0x87ceeb, 30, 90);
+const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.1, 500); camera.rotation.order = 'YXZ';
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+const outline = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1.005, 1.005, 1.005)), new THREE.LineBasicMaterial({ color: 0x000000 }));
 outline.visible = false; scene.add(outline);
 
-/* ---------- Joueur ---------- */
-const player = { p: new THREE.Vector3(W / 2, H - 1, D / 2), v: new THREE.Vector3(), ground: false, yaw: 0, pitch: 0 };
-const R = 0.3, HEIGHT = 1.8, EYE = 1.62;
+let lk = '', queue = [];
+function initWorld(seed, ed) {
+  setSeed(seed); for (const m of meshes.values()) { scene.remove(m); m.geometry.dispose(); }
+  meshes.clear(); cdata.clear(); edits.clear(); lk = ''; queue = [];
+  (ed || []).forEach(([a, b, arr]) => { const m = new Map(); for (let i = 0; i < arr.length; i += 2) m.set(arr[i], arr[i + 1]); edits.set(ck(a, b), m); });
+}
+function stream(px, pz, burst) { // chargement/déchargement des chunks autour du joueur
+  const cx = Math.floor(px / CS), cz = Math.floor(pz / CS), key = cx + ',' + cz + ',' + O.rd;
+  if (key !== lk) { lk = key; const rd = O.rd; queue = [];
+    for (let dx = -rd; dx <= rd; dx++) for (let dz = -rd; dz <= rd; dz++) { const q = dx * dx + dz * dz; if (q <= rd * rd && !meshes.has(ck(cx + dx, cz + dz))) queue.push([cx + dx, cz + dz, q]); }
+    queue.sort((a, b) => b[2] - a[2]);
+    for (const [k, m] of meshes) { const [a, b] = k.split(',').map(Number); if (Math.hypot(a - cx, b - cz) > rd + 1.5) { scene.remove(m); m.geometry.dispose(); meshes.delete(k); } }
+    for (const k of [...cdata.keys()]) { const [a, b] = k.split(',').map(Number); if (Math.hypot(a - cx, b - cz) > rd + 3) cdata.delete(k); }
+  }
+  const t0 = performance.now();
+  while (queue.length) { const [a, b] = queue.pop(); if (!meshes.has(ck(a, b))) mesh(a, b); if (performance.now() - t0 > (burst ? 300 : 5)) break; }
+}
 
+/* Joueur */
+const player = { p: new THREE.Vector3(.5, 60, .5), v: new THREE.Vector3(), ground: false, yaw: 0, pitch: 0 };
+const R = 0.3, HEIGHT = 1.8, EYE = 1.62;
 function collides(p) {
-  for (let x = Math.floor(p.x - R); x <= Math.floor(p.x + R); x++)
-    for (let y = Math.floor(p.y); y <= Math.floor(p.y + HEIGHT); y++)
-      for (let z = Math.floor(p.z - R); z <= Math.floor(p.z + R); z++)
-        if (solid(x, y, z)) return true;
+  for (let x = Math.floor(p.x - R); x <= Math.floor(p.x + R); x++) for (let y = Math.floor(p.y); y <= Math.floor(p.y + HEIGHT); y++) for (let z = Math.floor(p.z - R); z <= Math.floor(p.z + R); z++) if (solid(x, y, z)) return true;
   return false;
 }
 function move(axis, dt) {
-  const d = player.v[axis] * dt;
-  player.p[axis] += d;
-  if (collides(player.p)) {
-    player.p[axis] -= d;
-    if (axis === 'y') player.ground = player.v.y < 0;
-    player.v[axis] = 0;
-  } else if (axis === 'y') player.ground = false;
+  const d = player.v[axis] * dt; player.p[axis] += d;
+  if (collides(player.p)) { player.p[axis] -= d; if (axis === 'y') player.ground = player.v.y < 0; player.v[axis] = 0; } else if (axis === 'y') player.ground = false;
 }
-
-
-/* ---------- Visée (DDA voxel) ---------- */
-function raycast(o, d, max = 6) {
+function raycast(o, d, max = 5) {
   let x = Math.floor(o.x), y = Math.floor(o.y), z = Math.floor(o.z);
-  const sx = Math.sign(d.x), sy = Math.sign(d.y), sz = Math.sign(d.z);
-  const tdx = sx ? Math.abs(1 / d.x) : Infinity, tdy = sy ? Math.abs(1 / d.y) : Infinity, tdz = sz ? Math.abs(1 / d.z) : Infinity;
-  let tmx = sx ? (sx > 0 ? x + 1 - o.x : o.x - x) * tdx : Infinity;
-  let tmy = sy ? (sy > 0 ? y + 1 - o.y : o.y - y) * tdy : Infinity;
-  let tmz = sz ? (sz > 0 ? z + 1 - o.z : o.z - z) * tdz : Infinity;
+  const sx = Math.sign(d.x), sy = Math.sign(d.y), sz = Math.sign(d.z), tdx = sx ? Math.abs(1 / d.x) : Infinity, tdy = sy ? Math.abs(1 / d.y) : Infinity, tdz = sz ? Math.abs(1 / d.z) : Infinity;
+  let tmx = sx ? (sx > 0 ? x + 1 - o.x : o.x - x) * tdx : Infinity, tmy = sy ? (sy > 0 ? y + 1 - o.y : o.y - y) * tdy : Infinity, tmz = sz ? (sz > 0 ? z + 1 - o.z : o.z - z) * tdz : Infinity;
   let px = x, py = y, pz = z, t = 0;
   while (t <= max) {
     if (get(x, y, z)) return { hit: [x, y, z], prev: [px, py, pz] };
     px = x; py = y; pz = z;
-    if (tmx < tmy && tmx < tmz) { x += sx; t = tmx; tmx += tdx; }
-    else if (tmy < tmz) { y += sy; t = tmy; tmy += tdy; }
-    else { z += sz; t = tmz; tmz += tdz; }
+    if (tmx < tmy && tmx < tmz) { x += sx; t = tmx; tmx += tdx; } else if (tmy < tmz) { y += sy; t = tmy; tmy += tdy; } else { z += sz; t = tmz; tmz += tdz; }
   }
   return null;
 }
-const dir = new THREE.Vector3();
-const eye = new THREE.Vector3();
-function target() {
-  camera.getWorldDirection(dir);
-  eye.set(player.p.x, player.p.y + EYE, player.p.z);
-  return raycast(eye, dir);
-}
+const dir = new THREE.Vector3(), eye = new THREE.Vector3();
+function target() { camera.getWorldDirection(dir); eye.set(player.p.x, player.p.y + EYE, player.p.z); return raycast(eye, dir); }
+
 /* ---------- Options, sauvegardes, sons ---------- */
-const DEF = { fov: 70, sens: 100, rd: 6, bright: 50, gui: 2, fps: 260, bob: true, invert: false, fog: true, vol: 100,
-  keys: { forward: 'KeyW', left: 'KeyA', back: 'KeyS', right: 'KeyD', jump: 'Space', attack: 'Mouse0', use: 'Mouse2',
-          s1: 'Digit1', s2: 'Digit2', s3: 'Digit3', s4: 'Digit4', s5: 'Digit5' } };
+const DEF = { fov: 70, sens: 100, rd: 8, bright: 50, gui: 2, fps: 260, bob: true, invert: false, fog: true, vol: 100, dbg: false, dif: 2,
+  keys: { forward: 'KeyW', left: 'KeyA', back: 'KeyS', right: 'KeyD', jump: 'Space', sprint: 'ShiftLeft', attack: 'Mouse0', use: 'Mouse2',
+          s1: 'Digit1', s2: 'Digit2', s3: 'Digit3', s4: 'Digit4', s5: 'Digit5', s6: 'Digit6', s7: 'Digit7', s8: 'Digit8', s9: 'Digit9' } };
 let O = {}; try { O = JSON.parse(localStorage.mc_opts) || {}; } catch {}
 O = { ...DEF, ...O, keys: { ...DEF.keys, ...O.keys } };
 const saveOpts = () => { try { localStorage.mc_opts = JSON.stringify(O); } catch {} };
@@ -231,33 +241,77 @@ function applyOpts() {
   camera.fov = O.fov; camera.updateProjectionMatrix();
   renderer.domElement.style.filter = `brightness(${0.6 + O.bright / 125})`;
   ui.style.setProperty('--s', O.gui);
-  scene.fog.near = O.fog ? O.rd * 5 : 1e5; scene.fog.far = O.fog ? O.rd * 12 : 2e5;
+  scene.fog.near = O.fog ? O.rd * 6 : 1e5; scene.fog.far = O.fog ? O.rd * 15 : 2e5;
 }
-for (let i = 1; i <= 5; i++) { const s = document.createElement('div'); s.className = 'slot'; s.style.background = '#' + COLORS[i].toString(16).padStart(6, '0'); bar.appendChild(s); }
-function selectSlot(i) { slot = i; [...bar.children].forEach((e, j) => { e.classList.toggle('on', j === i); e.textContent = j + 1; }); }
-const hud = on => { cross.style.display = bar.style.display = on ? '' : 'none'; };
+const S = { hp: 20, food: 20, sat: 5, exh: 0, regen: 0, starve: 0, dead: false };
+const startInv = () => [{ id: 6, n: 32 }, { id: 7, n: 16 }, { id: 4, n: 8 }, { id: APPLE, n: 5 }, null, null, null, null, null];
+const inv = startInv(), hudEl = document.getElementById('hud'), dbgEl = document.getElementById('dbg'), hpEl = document.getElementById('hp'), fdEl = document.getElementById('fd');
+const HP = ['.XX...XX.', 'XXXX.XXXX', 'XXXXXXXXX', 'XXXXXXXXX', '.XXXXXXX.', '..XXXXX..', '...XXX...', '....X....'];
+const FD = ['....XXX..', '...XXXXX.', '...XXXXX.', '..XXXXXX.', '.XXXXXX..', 'XXXXX....', 'XXXX.....', '.XX......'];
+function icon(p, col, st) {
+  const c = document.createElement('canvas'); c.width = 11; c.height = 10; const g = c.getContext('2d'), on = (x, y) => p[y] && p[y][x] === 'X';
+  g.fillStyle = '#000'; for (let y = -1; y <= 8; y++) for (let x = -1; x <= 9; x++) if (!on(x, y)) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) if (on(x + a, y + b)) g.fillRect(x + 1, y + 1, 1, 1);
+  for (let y = 0; y < 8; y++) for (let x = 0; x < 9; x++) if (on(x, y)) { g.fillStyle = st === 2 || (st === 1 && x < 5) ? col : '#3a2a2a'; g.fillRect(x + 1, y + 1, 1, 1); }
+  return c.toDataURL();
+}
+const HI = { f: icon(HP, '#e02a2a', 2), h: icon(HP, '#e02a2a', 1), e: icon(HP, '', 0) }, FI = { f: icon(FD, '#c8782a', 2), h: icon(FD, '#c8782a', 1), e: icon(FD, '', 0) };
+let lhp = -1, lfd = -1;
+function renderStats() {
+  if (S.hp === lhp && S.food === lfd) return; lhp = S.hp; lfd = S.food;
+  const fill = (e, I, v) => { e.replaceChildren(); for (let i = 0; i < 10; i++) { const m = document.createElement('img'); m.src = v >= 2 * i + 2 ? I.f : v === 2 * i + 1 ? I.h : I.e; e.append(m); } };
+  fill(hpEl, HI, S.hp); fill(fdEl, FI, S.food);
+}
+function renderInv() {
+  bar.replaceChildren();
+  inv.forEach((it, i) => { const s = el('div', 'slot' + (i === slot ? ' on' : ''));
+    if (it) { const t = el('div', 'ic'), tl = it.id === APPLE ? 10 : BT[it.id][1]; t.style.cssText = `background:url(${ATLURL}) ${-tl * 32}px 0/${TN * 32}px 32px;`; s.append(t); if (it.n > 1) s.append(el('span', 'cnt', it.n)); }
+    bar.append(s); });
+}
+function selectSlot(i) { slot = i; renderInv(); }
+function addItem(id, n) {
+  let it = inv.find(q => q && q.id === id && q.n < 64); if (it) it.n += n; else { const i = inv.indexOf(null); if (i < 0) return; inv[i] = { id, n }; } renderInv();
+}
+function removeOne() { const it = inv[slot]; if (it && --it.n <= 0) inv[slot] = null; renderInv(); }
+function hurt(n) { if (S.dead || n <= 0) return; S.hp = Math.max(0, S.hp - n); snd(90, .15); if (S.hp <= 0) die(); }
+function die() {
+  S.dead = true;
+  screen('death', el('h2', null, 'Vous êtes mort !'), btn('Réapparaître', respawn), btn('Quitter vers le titre', () => { saveWorld(); title(); }));
+  document.exitPointerLock();
+}
+function respawn() { Object.assign(S, { hp: 20, food: 20, sat: 5, exh: 0, dead: false }); player.p.set(.5, spawnY(0, 0) + .1, .5); player.v.set(0, 0, 0); peak = player.p.y; wasG = true; renderStats(); resume(); }
+const DIFN = ['Paisible', 'Facile', 'Normal', 'Difficile'];
+function diffBtn() { const b = btn('', () => { O.dif = (O.dif + 1) % 4; saveOpts(); set(); }, 'half'), set = () => b.textContent = 'Difficulté : ' + DIFN[O.dif]; set(); return b; }
+function access(back) { screen('wood', el('h2', null, 'Accessibilité'), toggle('Infos de débogage (F3)', 'dbg', ''), toggle('Balancement de la vue', 'bob', ''), btn('Terminé', back)); }
+function doBreak() {
+  const r = target(); if (!r) return; const [x, y, z] = r.hit, id = get(x, y, z); setBlock(x, y, z, 0); snd(110, .08); S.exh += .005;
+  const d = id === 1 ? 2 : id === 5 ? (Math.random() < .12 ? APPLE : Math.random() < .5 ? 5 : 0) : id; if (d) addItem(d, 1);
+}
+function doPut() {
+  const it = inv[slot]; if (!it || it.id > 8) return; const r = target(); if (!r) return; const [x, y, z] = r.prev;
+  if (x + 1 > player.p.x - R && x < player.p.x + R && z + 1 > player.p.z - R && z < player.p.z + R && y + 1 > player.p.y && y < player.p.y + HEIGHT) return;
+  setBlock(x, y, z, it.id); snd(240, .06); removeOne();
+}
+const hud = on => { hudEl.style.display = cross.style.display = on ? (on && 'flex') : 'none'; cross.style.display = on ? '' : 'none'; };
 
 /* ---------- Touches ---------- */
 let lm; try { navigator.keyboard.getLayoutMap().then(m => lm = m).catch(() => {}); } catch {}
 const KN = { Space: 'Espace', ShiftLeft: 'Maj gauche', ShiftRight: 'Maj droite', ControlLeft: 'Ctrl gauche', AltLeft: 'Alt', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Enter: 'Entrée', Tab: 'Tab', Mouse0: 'Clic gauche', Mouse1: 'Clic molette', Mouse2: 'Clic droit' };
 const label = c => KN[c] || ((lm && lm.get(c)) || c.replace(/^(Key|Digit)/, '')).toUpperCase();
 const ACT = [['forward', 'Avancer'], ['left', 'Aller à gauche'], ['back', 'Reculer'], ['right', 'Aller à droite'], ['jump', 'Sauter'],
-  ['attack', 'Attaquer / Détruire'], ['use', 'Utiliser / Poser un bloc'], ['s1', 'Emplacement 1'], ['s2', 'Emplacement 2'], ['s3', 'Emplacement 3'], ['s4', 'Emplacement 4'], ['s5', 'Emplacement 5']];
+  ['attack', 'Attaquer / Détruire'], ['use', 'Utiliser / Poser un bloc'], ['s1', 'Emplacement 1'], ['s2', 'Emplacement 2'], ['s3', 'Emplacement 3'], ['s4', 'Emplacement 4'], ['s5', 'Emplacement 5'], ['s6', 'Emplacement 6'], ['s7', 'Emplacement 7'], ['s8', 'Emplacement 8'], ['s9', 'Emplacement 9'], ['sprint', 'Sprint']];
 
 function act(c) {
-  if (!playing || !locked) return; const K = O.keys;
-  if (c === K.attack) { const r = target(); if (r) { setBlock(...r.hit, 0); snd(110, .08); } }
-  if (c === K.use) { const r = target(); if (r) { const [x, y, z] = r.prev;
-    const ov = x + 1 > player.p.x - R && x < player.p.x + R && z + 1 > player.p.z - R && z < player.p.z + R && y + 1 > player.p.y && y < player.p.y + HEIGHT;
-    if (!ov) { setBlock(x, y, z, slot + 1); snd(240, .06); } } }
-  for (let i = 1; i <= 5; i++) if (c === K['s' + i]) selectSlot(i - 1);
+  if (!playing || !locked || S.dead) return; const K = O.keys;
+  if (c === K.attack) { doBreak(); brkT = .28; }
+  if (c === K.use) { doPut(); putT = .25; }
+  for (let i = 1; i <= 9; i++) if (c === K['s' + i]) selectSlot(i - 1);
 }
 function bind(c) { if (!capt) return false; if (c !== 'Escape') O.keys[capt] = c; saveOpts(); controls(ctlBack); return true; }
-addEventListener('keydown', e => { if (bind(e.code)) { e.preventDefault(); return; } keys[e.code] = true; if (!e.repeat) act(e.code); if (playing && e.code === 'Space') e.preventDefault(); });
+addEventListener('keydown', e => { if (bind(e.code)) { e.preventDefault(); return; } keys[e.code] = true; if (!e.repeat) { act(e.code); if (e.code === 'F3') { e.preventDefault(); O.dbg = !O.dbg; saveOpts(); updDbg(); } } if (playing && e.code === 'Space') e.preventDefault(); });
 addEventListener('keyup', e => keys[e.code] = false);
 addEventListener('mousedown', e => { if (bind('Mouse' + e.button)) return; keys['Mouse' + e.button] = true; act('Mouse' + e.button); });
 addEventListener('mouseup', e => keys['Mouse' + e.button] = false);
-addEventListener('wheel', e => { if (playing && locked) selectSlot((slot + (e.deltaY > 0 ? 1 : 4)) % 5); });
+addEventListener('wheel', e => { if (playing && locked) selectSlot((slot + (e.deltaY > 0 ? 1 : 8)) % 9); });
 addEventListener('contextmenu', e => e.preventDefault());
 document.addEventListener('mousemove', e => { if (!locked || !playing) return; const k = 0.002 * O.sens / 100;
   player.yaw -= e.movementX * k; player.pitch = Math.max(-1.55, Math.min(1.55, player.pitch + (O.invert ? 1 : -1) * e.movementY * k)); });
@@ -298,12 +352,12 @@ function quit() { screen('wood', el('h2', null, 'À bientôt !'), el('p', 'empty
 function options(back) {
   const again = () => options(back);
   screen('wood', el('h2', null, 'Options'),
-    row(slider('FOV', 'fov', 30, 110, v => v === 70 ? 'Normal' : v), btn('Difficulté : Normal', null, 'half')),
+    row(slider('FOV', 'fov', 30, 110, v => v === 70 ? 'Normal' : v), diffBtn()),
     row(btn('Paramètres en ligne...', null, 'half'), btn('Personnalisation du skin...', null, 'half')),
     row(btn('Musique et sons...', () => sounds(again), 'half'), btn('Paramètres vidéo...', () => video(again), 'half')),
     row(btn('Commandes...', () => controls(again), 'half'), btn('Langue...', null, 'half')),
     row(btn('Paramètres du chat...', null, 'half'), btn('Packs de ressources...', null, 'half')),
-    row(btn('Accessibilité...', null, 'half'), btn('Télémétrie...', null, 'half')),
+    row(btn('Accessibilité...', () => access(again), 'half'), btn('Télémétrie...', null, 'half')),
     btn('Terminé', back));
 }
 function sounds(back) { screen('wood', el('h2', null, 'Musique et sons'), slider('Volume principal', 'vol', 0, 100, v => v ? v + '%' : 'OFF', ''), btn('Terminé', back)); }
@@ -312,7 +366,7 @@ function video(back) {
     setTimeout(() => fs.textContent = 'Plein écran : ' + (document.fullscreenElement ? 'Oui' : 'Non'), 400); });
   fs.textContent = 'Plein écran : ' + (document.fullscreenElement ? 'Oui' : 'Non');
   screen('wood', el('h2', null, 'Paramètres vidéo'),
-    row(slider("Distance d'affichage", 'rd', 2, 16, v => v + ' chunks'), slider('Framerate max', 'fps', 30, 260, v => v >= 260 ? 'Illimité' : v + ' FPS')),
+    row(slider("Distance d'affichage", 'rd', 2, 12, v => v + ' chunks'), slider('Framerate max', 'fps', 30, 260, v => v >= 260 ? 'Illimité' : v + ' FPS')),
     row(slider('Luminosité', 'bright', 0, 100, v => v === 0 ? 'Sombre' : v === 100 ? 'Éclatant' : v + '%'), slider("Échelle de l'interface", 'gui', 1, 4, v => v + 'x')),
     row(toggle('Balancement de la vue', 'bob'), toggle('Brouillard', 'fog')), fs, btn('Terminé', back));
 }
@@ -336,7 +390,8 @@ const seedNum = s => { let h = 7; for (const c of s) h = (Math.imul(h, 31) + c.c
 function spawnY(x, z) { let y = H - 1; while (y > 0 && !get(x, y, z)) y--; return y + 1; }
 function saveWorld() {
   if (!cur) return;
-  const r = { ...cur, played: Date.now(), data: enc(world), player: { x: player.p.x, y: player.p.y, z: player.p.z, yaw: player.yaw, pitch: player.pitch } };
+  const r = { ...cur, played: Date.now(), edits: [...edits].map(([k, m]) => { const [a, b] = k.split(',').map(Number); return [a, b, [...m].flat()]; }),
+    player: { x: player.p.x, y: player.p.y, z: player.p.z, yaw: player.yaw, pitch: player.pitch }, inv, hp: S.hp, food: S.food }; delete r.data;
   try { localStorage['mcw_' + cur.id] = JSON.stringify(r); } catch { alert('Sauvegarde impossible : stockage du navigateur plein.'); }
 }
 function worldList() {
@@ -361,11 +416,12 @@ function createWorld() {
     btn('Annuler', worldList));
 }
 function startWorld(w) {
-  cur = w; if (w.data) dec(w.data); else gen(seedNum(w.seed));
-  rebuildAll();
-  const q = w.player || { x: W / 2 + .5, y: spawnY(W / 2, D / 2) + .1, z: D / 2 + .5, yaw: 0, pitch: 0 };
-  player.p.set(q.x, q.y, q.z); player.v.set(0, 0, 0); player.yaw = q.yaw; player.pitch = q.pitch;
-  saveWorld(); playing = true; hud(true); selectSlot(slot); resume();
+  cur = w; initWorld(seedNum(w.seed), w.edits);
+  inv.length = 0; inv.push(...(w.inv || startInv())); Object.assign(S, { hp: w.hp ?? 20, food: w.food ?? 20, sat: 5, exh: 0, dead: false });
+  const q = w.data ? null : w.player;
+  if (q) { player.p.set(q.x, q.y, q.z); player.yaw = q.yaw; player.pitch = q.pitch; } else { player.p.set(.5, spawnY(0, 0) + .1, .5); player.yaw = player.pitch = 0; }
+  player.v.set(0, 0, 0); peak = player.p.y; wasG = true; stream(player.p.x, player.p.z, true);
+  saveWorld(); playing = true; hud(true); renderInv(); renderStats(); resume();
 }
 function resume() { ui.style.display = 'none'; renderer.domElement.requestPointerLock(); }
 function pause() {
@@ -376,36 +432,48 @@ function pause() {
 }
 
 /* ---------- Boucle ---------- */
-let last = performance.now(), tt = 0;
+let last = performance.now(), tt = 0, brkT = 0, putT = 0, eatT = 0, fpsT = 0, fr = 0, fps = 0, wasG = true, peak = 0;
+function updDbg() { dbgEl.textContent = O.dbg ? `MiniCraft · ${fps} FPS\nXYZ : ${player.p.x.toFixed(1)} / ${player.p.y.toFixed(1)} / ${player.p.z.toFixed(1)}\nChunk : ${Math.floor(player.p.x / CS)}, ${Math.floor(player.p.z / CS)} · chargés : ${meshes.size}\nGraine : ${cur ? cur.seed : '-'}` : ''; }
 function loop(now) {
   requestAnimationFrame(loop);
   if (O.fps < 260 && now - last < 1000 / O.fps - 1) return;
-  const dt = Math.min((now - last) / 1000, 0.05); last = now; tt += dt;
+  const dt = Math.min((now - last) / 1000, 0.05); last = now; tt += dt; fr++; fpsT += dt; if (fpsT >= .5) { fps = Math.round(fr / fpsT); fr = 0; fpsT = 0; updDbg(); }
   const K = O.keys;
-  chunks.forEach((m, k) => { const [a, b] = k.split(','); m.visible = !playing || Math.hypot(a * CS + 8 - player.p.x, b * CS + 8 - player.p.z) <= O.rd * CS + 8; });
   if (playing) {
-    if (locked) {
+    if (locked && !S.dead) {
       const f = (keys[K.forward] ? 1 : 0) - (keys[K.back] ? 1 : 0), s = (keys[K.right] ? 1 : 0) - (keys[K.left] ? 1 : 0);
-      const c = Math.cos(player.yaw), sn = Math.sin(player.yaw);
-      player.v.x = (-sn * f + c * s) * 5; player.v.z = (-c * f - sn * s) * 5;
-      if (keys[K.jump] && player.ground) player.v.y = 8;
-      player.v.y -= 25 * dt;
-      move('x', dt); move('y', dt); move('z', dt);
-      if (player.p.y < -20) player.p.set(W / 2, H - 1, D / 2);
+      const spr = keys[K.sprint] && f > 0 && S.food > 6, sp = spr ? 5.6 : 4.3, c = Math.cos(player.yaw), sn = Math.sin(player.yaw);
+      let vx = -sn * f + c * s, vz = -c * f - sn * s; const l = Math.hypot(vx, vz); if (l > 0) { vx /= l; vz /= l; }
+      player.v.x = vx * sp; player.v.z = vz * sp;
+      if (keys[K.jump] && player.ground) { player.v.y = 8; S.exh += spr ? .2 : .05; }
+      player.v.y -= 25 * dt; move('x', dt); move('y', dt); move('z', dt);
+      // chute
+      if (!player.ground) peak = Math.max(peak, player.p.y); else { if (!wasG && peak - player.p.y > 3) hurt(Math.ceil(peak - player.p.y - 3)); peak = player.p.y; } wasG = player.ground;
+      // faim, régénération, famine
+      const dif = O.dif; S.exh += l * sp * dt * (spr ? .1 : .02);
+      if (dif === 0) { S.food = 20; S.exh = 0; } else if (S.exh >= 4) { S.exh -= 4; if (S.sat > 0) S.sat = Math.max(0, S.sat - 1); else S.food = Math.max(0, S.food - 1); }
+      if (S.hp < 20 && (dif === 0 || S.food >= 18)) { S.regen += dt; if (S.regen >= (dif === 0 ? 1.5 : 4)) { S.regen = 0; S.hp++; S.exh += 1.5; } } else S.regen = 0;
+      if (S.food <= 0 && dif > 0) { S.starve += dt; if (S.starve >= 4) { S.starve = 0; if (dif === 3 || S.hp > (dif === 2 ? 1 : 10)) hurt(1); } } else S.starve = 0;
+      // actions maintenues
+      if (keys[K.attack] && (brkT -= dt) <= 0) { doBreak(); brkT = .28; }
+      if (keys[K.use]) { const it = inv[slot];
+        if (it && it.id === APPLE) { if (S.food < 20 && (eatT += dt) > 1.6) { eatT = 0; S.food = Math.min(20, S.food + 4); S.sat = Math.min(S.food, S.sat + 2.4); removeOne(); snd(300, .12); } }
+        else if ((putT -= dt) <= 0) { doPut(); putT = .25; } } else eatT = 0;
+      renderStats();
     }
-    const bob = O.bob && locked && player.ground && Math.abs(player.v.x) + Math.abs(player.v.z) > 0.1 ? Math.sin(tt * 12) * 0.04 : 0;
-    camera.position.set(player.p.x, player.p.y + EYE + bob, player.p.z);
-    camera.rotation.set(player.pitch, player.yaw, 0);
+    const bob = O.bob && locked && player.ground && Math.hypot(player.v.x, player.v.z) > .1 ? Math.sin(tt * 12) * .04 : 0;
+    camera.position.set(player.p.x, player.p.y + EYE + bob, player.p.z); camera.rotation.set(player.pitch, player.yaw, 0);
+    stream(player.p.x, player.p.z);
   } else {
-    const a = tt * 0.06; camera.position.set(W / 2 + Math.cos(a) * 46, 26, D / 2 + Math.sin(a) * 46); camera.lookAt(W / 2, 6, D / 2);
+    const a = tt * .06, h = heightAt(0, 0); camera.position.set(Math.cos(a) * 40, h + 24, Math.sin(a) * 40); camera.lookAt(0, h - 6, 0); stream(0, 0);
   }
-  const r = playing && locked ? target() : null;
+  const r = playing && locked && !S.dead ? target() : null;
   outline.visible = !!r; if (r) outline.position.set(r.hit[0] + .5, r.hit[1] + .5, r.hit[2] + .5);
   renderer.render(scene, camera);
 }
-setInterval(() => { if (playing) saveWorld(); }, 30000);
-addEventListener('beforeunload', () => { if (playing) saveWorld(); });
-selectSlot(0); applyOpts(); hud(false); title(); requestAnimationFrame(loop);
+setInterval(() => { if (playing && !S.dead) saveWorld(); }, 30000);
+addEventListener('beforeunload', () => { if (playing && !S.dead) saveWorld(); });
+initWorld(1); renderInv(); renderStats(); applyOpts(); hud(false); title(); requestAnimationFrame(loop);
 </script>
 </body>
 </html>
