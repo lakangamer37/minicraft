@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>MiniCraft</title>
 <style>
   html,body{margin:0;height:100%;overflow:hidden;background:#87ceeb;font-family:system-ui,sans-serif}
@@ -61,6 +61,27 @@
   .cnt{position:absolute;right:3px;bottom:0;color:#fff;text-shadow:1px 1px 0 #000;font:700 13px monospace}
   #dbg{position:fixed;left:8px;top:8px;color:#fff;font:12px monospace;text-shadow:1px 1px 0 #000;pointer-events:none;white-space:pre;z-index:4}
   .scr.death{background:rgba(120,10,10,.55)}
+
+  html,body{touch-action:none;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  canvas{position:fixed;left:0;top:0;z-index:0}
+  #hud,#cross,#dbg{z-index:3}
+  #hud{pointer-events:none}#hud #bar{pointer-events:auto}
+  .slot{width:min(46px,9.6vw);height:min(46px,9.6vw)}
+  #stats img{width:min(22px,4.4vw);height:auto;aspect-ratio:11/10}
+  #ui,.scr,.list{touch-action:pan-y}
+  .in{touch-action:auto}
+  .b{width:min(25em,94vw);height:max(2.5em,40px)}
+  .b.half{width:min(12.2em,46vw)}
+  .list,.lbl,.in{max-width:94vw}
+  #tc{position:fixed;inset:0;display:none;z-index:4;pointer-events:none}
+  #tcb{position:absolute;left:0;right:0;bottom:24px;height:180px;pointer-events:none}
+  #joy{position:absolute;left:24px;bottom:0;width:120px;height:120px;border-radius:50%;background:rgba(255,247,224,.18);border:3px solid rgba(43,26,13,.6);pointer-events:auto}
+  #joy i{position:absolute;left:32px;top:32px;width:50px;height:50px;border-radius:50%;background:rgba(185,139,87,.85);border:3px solid #2b1a0d}
+  .tb{position:absolute;width:62px;height:62px;box-sizing:border-box;border-radius:50%;background:rgba(185,139,87,.75);border:3px solid #2b1a0d;color:#fff7e0;font:700 26px sans-serif;display:flex;align-items:center;justify-content:center;pointer-events:auto}
+  .tb.on{background:rgba(111,154,69,.9)}
+  #tPut{right:24px;bottom:0}#tJump{right:24px;bottom:76px}#tBrk{right:100px;bottom:30px}#tSpr{right:100px;bottom:106px}
+  #tPause{right:14px;top:14px;width:48px;height:48px;font-size:22px}
+  @media (orientation:portrait){#tcb{bottom:110px}}
 </style>
 </head>
 <body>
@@ -76,6 +97,7 @@
 import * as THREE from 'three';
 
 /* ---------- Monde infini ---------- */
+const TOUCH = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
 const CS = 16, H = 64, TN = 11, TL = 16, APPLE = 20;
 let SI = 1, SO = 1.7;
 const setSeed = s => { SI = s % 100000; SO = (s % 9973) * 1.7; };
@@ -172,8 +194,8 @@ function setBlock(x, y, z, id) { // point d'entrée unique pour le futur multijo
 }
 
 /* Rendu */
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.setSize(innerWidth, innerHeight); document.body.appendChild(renderer.domElement);
+const renderer = new THREE.WebGLRenderer({ antialias: !TOUCH });
+renderer.setPixelRatio(Math.min(devicePixelRatio, TOUCH ? 1.25 : 2)); renderer.setSize(innerWidth, innerHeight); document.body.appendChild(renderer.domElement);
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x87ceeb); scene.fog = new THREE.Fog(0x87ceeb, 30, 90);
 const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.1, 500); camera.rotation.order = 'YXZ';
 addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
@@ -225,7 +247,7 @@ const dir = new THREE.Vector3(), eye = new THREE.Vector3();
 function target() { camera.getWorldDirection(dir); eye.set(player.p.x, player.p.y + EYE, player.p.z); return raycast(eye, dir); }
 
 /* ---------- Options, sauvegardes, sons ---------- */
-const DEF = { fov: 70, sens: 100, rd: 8, bright: 50, gui: 2, fps: 260, bob: true, invert: false, fog: true, vol: 100, dbg: false, dif: 2,
+const DEF = { fov: 70, sens: 100, rd: TOUCH ? 5 : 8, bright: 50, gui: TOUCH ? 1.5 : 2, fps: TOUCH ? 60 : 260, bob: true, invert: false, fog: true, vol: 100, dbg: false, dif: 2,
   keys: { forward: 'KeyW', left: 'KeyA', back: 'KeyS', right: 'KeyD', jump: 'Space', sprint: 'ShiftLeft', attack: 'Mouse0', use: 'Mouse2',
           s1: 'Digit1', s2: 'Digit2', s3: 'Digit3', s4: 'Digit4', s5: 'Digit5', s6: 'Digit6', s7: 'Digit7', s8: 'Digit8', s9: 'Digit9' } };
 let O = {}; try { O = JSON.parse(localStorage.mc_opts) || {}; } catch {}
@@ -239,7 +261,7 @@ function snd(f, d) { if (!O.vol) return; try { ac = ac || new AudioContext(); co
   o.start(); o.stop(ac.currentTime + d); } catch {} }
 function applyOpts() {
   camera.fov = O.fov; camera.updateProjectionMatrix();
-  renderer.domElement.style.filter = `brightness(${0.6 + O.bright / 125})`;
+  renderer.domElement.style.filter = O.bright === 50 ? '' : `brightness(${0.6 + O.bright / 125})`;
   ui.style.setProperty('--s', O.gui);
   scene.fog.near = O.fog ? O.rd * 6 : 1e5; scene.fog.far = O.fog ? O.rd * 15 : 2e5;
 }
@@ -264,8 +286,8 @@ function renderStats() {
 function renderInv() {
   bar.replaceChildren();
   inv.forEach((it, i) => { const s = el('div', 'slot' + (i === slot ? ' on' : ''));
-    if (it) { const t = el('div', 'ic'), tl = it.id === APPLE ? 10 : BT[it.id][1]; t.style.cssText = `background:url(${ATLURL}) ${-tl * 32}px 0/${TN * 32}px 32px;`; s.append(t); if (it.n > 1) s.append(el('span', 'cnt', it.n)); }
-    bar.append(s); });
+    if (it) { const t = el('div', 'ic'), tl = it.id === APPLE ? 10 : BT[it.id][1]; t.style.cssText = `background:url(${ATLURL}) ${tl / (TN - 1) * 100}% 0/${TN * 100}% 100%;`; s.append(t); if (it.n > 1) s.append(el('span', 'cnt', it.n)); }
+    s.addEventListener('pointerdown', ev => { ev.stopPropagation(); selectSlot(i); }); bar.append(s); });
 }
 function selectSlot(i) { slot = i; renderInv(); }
 function addItem(id, n) {
@@ -322,7 +344,7 @@ document.addEventListener('pointerlockerror', () => { if (playing && ui.style.di
 const el = (t, c, h) => { const e = document.createElement(t); if (c) e.className = c; if (h != null) e.innerHTML = h; return e; };
 const btn = (t, fn, c = '') => { const b = el('button', 'b ' + c, t); b.onclick = () => { snd(500, .04); fn && fn(); }; if (!fn) b.disabled = true; return b; };
 const row = (...k) => { const r = el('div', 'row'); r.append(...k); return r; };
-function screen(c, ...k) { ui.replaceChildren(); const s = el('div', 'scr ' + c); s.append(...k); ui.append(s); ui.style.display = 'block'; }
+function screen(c, ...k) { if (TOUCH) { locked = false; tc.style.display = 'none'; clearTouch(); } ui.replaceChildren(); const s = el('div', 'scr ' + c); s.append(...k); ui.append(s); ui.style.display = 'block'; }
 function slider(label, key, min, max, fmt = v => v, cls = 'half') {
   const l = el('label', 'b sl ' + cls), i = el('input'), t = el('span');
   i.type = 'range'; i.min = min; i.max = max; i.value = O[key]; l.append(t, i);
@@ -423,12 +445,45 @@ function startWorld(w) {
   player.v.set(0, 0, 0); peak = player.p.y; wasG = true; stream(player.p.x, player.p.z, true);
   saveWorld(); playing = true; hud(true); renderInv(); renderStats(); resume();
 }
-function resume() { ui.style.display = 'none'; renderer.domElement.requestPointerLock(); }
+function resume() { ui.style.display = 'none'; if (TOUCH) { locked = true; tc.style.display = 'block'; if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {}); } else renderer.domElement.requestPointerLock(); }
 function pause() {
   screen('pause', el('h2', null, 'Menu du jeu'), btn('Retour au jeu', resume),
     row(btn('Progrès', null, 'half'), btn('Statistiques', null, 'half')),
     row(btn('Options...', () => options(pause), 'half'), btn('Ouvrir sur le LAN', null, 'half')),
     btn('Sauvegarder et quitter', () => { saveWorld(); title(); }));
+}
+
+/* ---------- Commandes tactiles ---------- */
+const tc = document.createElement('div'), joy = { x: 0, y: 0 }; tc.id = 'tc'; document.body.append(tc);
+function clearTouch() { for (const k in keys) keys[k] = false; joy.x = joy.y = 0; const sp = tc.querySelector('#tSpr'); if (sp) sp.classList.remove('on'); }
+if (TOUCH) {
+  tc.innerHTML = '<div id="tcb"><div id="joy"><i></i></div><div class="tb" id="tPut">▣</div><div class="tb" id="tJump">▲</div><div class="tb" id="tBrk">⛏</div><div class="tb" id="tSpr">»</div></div><div class="tb" id="tPause">☰</div>';
+  const joyEl = tc.querySelector('#joy'), knob = joyEl.firstChild, JR = 50;
+  const hold = (id, down, up) => { const e = tc.querySelector('#' + id), end = ev => { ev.preventDefault(); e.classList.remove('on'); up && up(); };
+    e.addEventListener('touchstart', ev => { ev.preventDefault(); e.classList.add('on'); down(); }, { passive: false });
+    e.addEventListener('touchend', end, { passive: false }); e.addEventListener('touchcancel', end, { passive: false }); };
+  hold('tJump', () => keys[O.keys.jump] = true, () => keys[O.keys.jump] = false);
+  hold('tBrk', () => { keys[O.keys.attack] = true; act(O.keys.attack); }, () => keys[O.keys.attack] = false);
+  hold('tPut', () => { keys[O.keys.use] = true; act(O.keys.use); }, () => keys[O.keys.use] = false);
+  hold('tPause', () => pause());
+  const spr = tc.querySelector('#tSpr');
+  spr.addEventListener('touchstart', ev => { ev.preventDefault(); const k = O.keys.sprint; keys[k] = !keys[k]; spr.classList.toggle('on', !!keys[k]); }, { passive: false });
+  let jid = null, lid = null, lx = 0, ly = 0;
+  const moveJoy = t => { const r = joyEl.getBoundingClientRect(), dx = t.clientX - (r.left + r.width / 2), dy = t.clientY - (r.top + r.height / 2), m = Math.min(1, Math.hypot(dx, dy) / JR), a = Math.atan2(dy, dx), x = Math.cos(a) * m, y = Math.sin(a) * m;
+    knob.style.transform = `translate(${x * JR}px,${y * JR}px)`; joy.x = m > .2 ? x : 0; joy.y = m > .2 ? y : 0; };
+  addEventListener('touchstart', e => {
+    if (!playing || !locked || S.dead) return; let used = false;
+    for (const t of e.changedTouches) { const tg = t.target; if (!tg.closest || tg.closest('#bar') || tg.closest('.tb')) continue; used = true;
+      if (tg.closest('#joy') && jid === null) { jid = t.identifier; moveJoy(t); } else if (lid === null) { lid = t.identifier; lx = t.clientX; ly = t.clientY; } }
+    if (used) e.preventDefault(); }, { passive: false });
+  addEventListener('touchmove', e => {
+    for (const t of e.changedTouches) {
+      if (t.identifier === jid) moveJoy(t);
+      else if (t.identifier === lid) { const k = .006 * O.sens / 100; player.yaw -= (t.clientX - lx) * k; player.pitch = Math.max(-1.55, Math.min(1.55, player.pitch + (O.invert ? 1 : -1) * (t.clientY - ly) * k)); lx = t.clientX; ly = t.clientY; } }
+    if (jid !== null || lid !== null) e.preventDefault(); }, { passive: false });
+  const tend = e => { for (const t of e.changedTouches) { if (t.identifier === jid) { jid = null; joy.x = joy.y = 0; knob.style.transform = ''; } if (t.identifier === lid) lid = null; } };
+  addEventListener('touchend', tend); addEventListener('touchcancel', tend);
+  document.addEventListener('gesturestart', e => e.preventDefault());
 }
 
 /* ---------- Boucle ---------- */
@@ -441,9 +496,9 @@ function loop(now) {
   const K = O.keys;
   if (playing) {
     if (locked && !S.dead) {
-      const f = (keys[K.forward] ? 1 : 0) - (keys[K.back] ? 1 : 0), s = (keys[K.right] ? 1 : 0) - (keys[K.left] ? 1 : 0);
+      const f = (keys[K.forward] ? 1 : 0) - (keys[K.back] ? 1 : 0) - joy.y, s = (keys[K.right] ? 1 : 0) - (keys[K.left] ? 1 : 0) + joy.x;
       const spr = keys[K.sprint] && f > 0 && S.food > 6, sp = spr ? 5.6 : 4.3, c = Math.cos(player.yaw), sn = Math.sin(player.yaw);
-      let vx = -sn * f + c * s, vz = -c * f - sn * s; const l = Math.hypot(vx, vz); if (l > 0) { vx /= l; vz /= l; }
+      let vx = -sn * f + c * s, vz = -c * f - sn * s; const l = Math.hypot(vx, vz); if (l > 0) { const mg = Math.min(1, l); vx = vx / l * mg; vz = vz / l * mg; }
       player.v.x = vx * sp; player.v.z = vz * sp;
       if (keys[K.jump] && player.ground) { player.v.y = 8; S.exh += spr ? .2 : .05; }
       player.v.y -= 25 * dt; move('x', dt); move('y', dt); move('z', dt);
