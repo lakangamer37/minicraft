@@ -79,9 +79,22 @@
   #joy i{position:absolute;left:32px;top:32px;width:50px;height:50px;border-radius:50%;background:rgba(185,139,87,.85);border:3px solid #2b1a0d}
   .tb{position:absolute;width:62px;height:62px;box-sizing:border-box;border-radius:50%;background:rgba(185,139,87,.75);border:3px solid #2b1a0d;color:#fff7e0;font:700 26px sans-serif;display:flex;align-items:center;justify-content:center;pointer-events:auto}
   .tb.on{background:rgba(111,154,69,.9)}
-  #tPut{right:24px;bottom:0}#tJump{right:24px;bottom:76px}#tBrk{right:100px;bottom:30px}#tSpr{right:100px;bottom:106px}
+  #tJump{right:24px;bottom:0}#tSpr{right:24px;bottom:76px}
   #tPause{right:14px;top:14px;width:48px;height:48px;font-size:22px}
   @media (orientation:portrait){#tcb{bottom:110px}}
+
+  .scr.wood{background:radial-gradient(ellipse at 0 0,rgba(84,140,52,.9),transparent 11em),radial-gradient(ellipse at 100% 0,rgba(70,120,44,.85),transparent 10em),radial-gradient(ellipse at 0 100%,rgba(70,120,44,.8),transparent 9em),radial-gradient(ellipse at 100% 100%,rgba(84,140,52,.85),transparent 11em),repeating-linear-gradient(90deg,rgba(0,0,0,.05) 0 .12em,rgba(255,255,255,.04) .12em .35em,transparent .35em .9em),repeating-linear-gradient(0deg,#7a5632 0 6em,#3b2410 6em 6.3em),#6b4a2b}
+  .scr h2{position:relative;padding:.4em 1.6em;background:linear-gradient(#8a6238,#6b4a2b);border:.2em solid #2b1a0d;border-radius:.4em;box-shadow:inset 0 .15em 0 #b98b57,0 .25em 0 #1d1107}
+  .scr h2:before,.scr h2:after{content:"";position:absolute;top:50%;width:.4em;height:.4em;margin-top:-.2em;border-radius:50%;background:#3a2a1a;box-shadow:inset 0 .08em 0 #9a9a9a}
+  .scr h2:before{left:.55em}.scr h2:after{right:.55em}
+  .b{background:repeating-linear-gradient(90deg,rgba(0,0,0,.06) 0 .12em,transparent .12em .45em),linear-gradient(#b98b57,#9a6f3f 55%,#7d5830);box-shadow:inset 0 .15em 0 #d9b27c,inset 0 -.2em 0 #5e4122,0 .15em 0 #1d1107}
+  .b:hover:not(:disabled):not(.sl){background:repeating-linear-gradient(90deg,rgba(0,0,0,.06) 0 .12em,transparent .12em .45em),linear-gradient(#c99b63,#aa7d4a 55%,#8c6538)}
+  .sl{background:linear-gradient(90deg,#86b955,#5f8f38 var(--p,0%),transparent var(--p,0%)),repeating-linear-gradient(90deg,rgba(0,0,0,.08) 0 .12em,transparent .12em .45em),linear-gradient(#6b4a2b,#4b3119)}
+  .sl:after{content:"";position:absolute;top:0;bottom:0;left:calc(var(--p,0%) - .3em);width:.6em;box-sizing:border-box;background:linear-gradient(#e0b878,#b98b57);border:.15em solid #2b1a0d;pointer-events:none}
+  .list{background:linear-gradient(#2b1a0d,#1f1208);border:.25em solid #8a6238;box-shadow:inset 0 0 1em rgba(0,0,0,.8),0 .2em 0 #1d1107}
+  .item.on{background:linear-gradient(90deg,rgba(111,154,69,.45),transparent)}
+  .kr:nth-child(odd){background:rgba(255,255,255,.05)}
+  .in:focus{box-shadow:0 0 0 .15em #7fae4f}
 </style>
 </head>
 <body>
@@ -293,8 +306,8 @@ function selectSlot(i) { slot = i; renderInv(); }
 function addItem(id, n) {
   let it = inv.find(q => q && q.id === id && q.n < 64); if (it) it.n += n; else { const i = inv.indexOf(null); if (i < 0) return; inv[i] = { id, n }; } renderInv();
 }
-function removeOne() { const it = inv[slot]; if (it && --it.n <= 0) inv[slot] = null; renderInv(); }
-function hurt(n) { if (S.dead || n <= 0) return; S.hp = Math.max(0, S.hp - n); snd(90, .15); if (S.hp <= 0) die(); }
+function removeOne() { if (gm === 1) return; const it = inv[slot]; if (it && --it.n <= 0) inv[slot] = null; renderInv(); }
+function hurt(n) { if (S.dead || n <= 0 || gm === 1 || gm === 3) return; S.hp = Math.max(0, S.hp - n); snd(90, .15); if (S.hp <= 0) die(); }
 function die() {
   S.dead = true;
   screen('death', el('h2', null, 'Vous êtes mort !'), btn('Réapparaître', respawn), btn('Quitter vers le titre', () => { saveWorld(); title(); }));
@@ -304,12 +317,12 @@ function respawn() { Object.assign(S, { hp: 20, food: 20, sat: 5, exh: 0, dead: 
 const DIFN = ['Paisible', 'Facile', 'Normal', 'Difficile'];
 function diffBtn() { const b = btn('', () => { O.dif = (O.dif + 1) % 4; saveOpts(); set(); }, 'half'), set = () => b.textContent = 'Difficulté : ' + DIFN[O.dif]; set(); return b; }
 function access(back) { screen('wood', el('h2', null, 'Accessibilité'), toggle('Infos de débogage (F3)', 'dbg', ''), toggle('Balancement de la vue', 'bob', ''), btn('Terminé', back)); }
-function doBreak() {
+function doBreak() { swing(); if (gm >= 2) return;
   const r = target(); if (!r) return; const [x, y, z] = r.hit, id = get(x, y, z); setBlock(x, y, z, 0); snd(110, .08); S.exh += .005;
-  const d = id === 1 ? 2 : id === 5 ? (Math.random() < .12 ? APPLE : Math.random() < .5 ? 5 : 0) : id; if (d) addItem(d, 1);
+  const d = id === 1 ? 2 : id === 5 ? (Math.random() < .12 ? APPLE : Math.random() < .5 ? 5 : 0) : id; if (d && gm === 0) addItem(d, 1);
 }
-function doPut() {
-  const it = inv[slot]; if (!it || it.id > 8) return; const r = target(); if (!r) return; const [x, y, z] = r.prev;
+function doPut() { if (gm >= 2) return;
+  const it = inv[slot]; if (!it || it.id > 8) return; swing(); const r = target(); if (!r) return; const [x, y, z] = r.prev;
   if (x + 1 > player.p.x - R && x < player.p.x + R && z + 1 > player.p.z - R && z < player.p.z + R && y + 1 > player.p.y && y < player.p.y + HEIGHT) return;
   setBlock(x, y, z, it.id); snd(240, .06); removeOne();
 }
@@ -324,6 +337,7 @@ const ACT = [['forward', 'Avancer'], ['left', 'Aller à gauche'], ['back', 'Recu
 
 function act(c) {
   if (!playing || !locked || S.dead) return; const K = O.keys;
+  if (c === K.jump && gm === 1) { const n = performance.now(); if (n - jt < 300) flying = !flying; jt = n; }
   if (c === K.attack) { doBreak(); brkT = .28; }
   if (c === K.use) { doPut(); putT = .25; }
   for (let i = 1; i <= 9; i++) if (c === K['s' + i]) selectSlot(i - 1);
@@ -421,7 +435,7 @@ function worldList() {
   if (!ws.length) list.innerHTML = '<p class="empty">Aucun monde. Crées-en un !</p>';
   ws.forEach(w => {
     const it = el('div', 'item'); it.textContent = w.name;
-    const sm = el('small'); sm.textContent = new Date(w.played).toLocaleString() + ' · graine ' + w.seed; it.append(sm);
+    const sm = el('small'); sm.textContent = new Date(w.played).toLocaleString() + ' · ' + MODES[w.mode ?? 0] + ' · graine ' + w.seed; it.append(sm);
     it.onclick = () => { sel = w; list.querySelectorAll('.item').forEach(x => x.classList.toggle('on', x === it)); go.disabled = del.disabled = false; };
     it.ondblclick = () => startWorld(w); list.append(it);
   });
@@ -433,17 +447,17 @@ function worldList() {
 function createWorld() {
   const nm = el('input', 'in'), sd = el('input', 'in'); nm.value = 'Nouveau monde'; nm.maxLength = 32; sd.placeholder = 'Aléatoire';
   screen('wood', el('h2', null, 'Créer un nouveau monde'), el('div', 'lbl', 'Nom du monde'), nm, el('div', 'lbl', 'Graine du générateur de monde'), sd,
-    btn('Mode de jeu : Créatif'),
-    btn('Créer un nouveau monde', () => startWorld({ id: Date.now().toString(36), name: nm.value.trim() || 'Nouveau monde', seed: sd.value.trim() || String(Math.floor(Math.random() * 1e9)), played: Date.now() })),
+    modeBtn(),
+    btn('Créer un nouveau monde', () => startWorld({ id: Date.now().toString(36), name: nm.value.trim() || 'Nouveau monde', seed: sd.value.trim() || String(Math.floor(Math.random() * 1e9)), played: Date.now(), mode: newMode })),
     btn('Annuler', worldList));
 }
 function startWorld(w) {
   cur = w; initWorld(seedNum(w.seed), w.edits);
-  inv.length = 0; inv.push(...(w.inv || startInv())); Object.assign(S, { hp: w.hp ?? 20, food: w.food ?? 20, sat: 5, exh: 0, dead: false });
+  gm = w.mode ?? 0; flying = false; inv.length = 0; inv.push(...(gm === 1 ? creativeInv() : (w.inv || startInv()))); Object.assign(S, { hp: w.hp ?? 20, food: w.food ?? 20, sat: 5, exh: 0, dead: false });
   const q = w.data ? null : w.player;
   if (q) { player.p.set(q.x, q.y, q.z); player.yaw = q.yaw; player.pitch = q.pitch; } else { player.p.set(.5, spawnY(0, 0) + .1, .5); player.yaw = player.pitch = 0; }
   player.v.set(0, 0, 0); peak = player.p.y; wasG = true; stream(player.p.x, player.p.z, true);
-  saveWorld(); playing = true; hud(true); renderInv(); renderStats(); resume();
+  saveWorld(); playing = true; hud(true); applyMode(); renderInv(); renderStats(); resume();
 }
 function resume() { ui.style.display = 'none'; if (TOUCH) { locked = true; tc.style.display = 'block'; if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {}); } else renderer.domElement.requestPointerLock(); }
 function pause() {
@@ -453,35 +467,75 @@ function pause() {
     btn('Sauvegarder et quitter', () => { saveWorld(); title(); }));
 }
 
+/* ---------- Modes de jeu ---------- */
+const MODES = ['Survie', 'Créatif', 'Aventure', 'Spectateur'];
+let gm = 0, flying = false, jt = 0, newMode = 0;
+const creativeInv = () => [1, 2, 3, 4, 5, 6, 7, 8].map(id => ({ id, n: 1 })).concat([{ id: APPLE, n: 1 }]);
+function applyMode() { document.getElementById('stats').style.display = gm === 0 || gm === 2 ? '' : 'none'; bar.style.display = gm === 3 ? 'none' : ''; }
+function modeBtn() { const b = btn('', () => { newMode = (newMode + 1) % 4; set(); }), set = () => b.textContent = 'Mode de jeu : ' + MODES[newMode]; set(); return b; }
+
+/* ---------- Main du joueur (bras + objet tenu) ---------- */
+renderer.autoClear = false;
+const handScene = new THREE.Scene(), handCam = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.05, 10), handArm = new THREE.Group();
+handScene.add(new THREE.AmbientLight(0xffffff, .75)); { const dl = new THREE.DirectionalLight(0xffffff, .8); dl.position.set(1, 1, 1); handScene.add(dl); }
+{ const skin = new THREE.Mesh(new THREE.BoxGeometry(.2, .2, .75), new THREE.MeshLambertMaterial({ color: 0xc08a5e }));
+  const sleeve = new THREE.Mesh(new THREE.BoxGeometry(.215, .215, .4), new THREE.MeshLambertMaterial({ color: 0x2f8f9d })); sleeve.position.z = .27; handArm.add(skin, sleeve); }
+handScene.add(handArm);
+const appleMat = new THREE.MeshBasicMaterial({ map: atlasTex, transparent: true, alphaTest: .5, side: THREE.DoubleSide }), geos = {};
+let sw = 0, held = null, heldId = -1, hAsp = 0;
+const swing = () => { sw = 1; };
+function blockGeo(id) {
+  const bt = BT[id], pos = [], col = [], uv = [], idx = [];
+  FACES.forEach((F, f) => { const t = f === 2 ? bt[0] : f === 3 ? bt[2] : bt[1], n = pos.length / 3;
+    for (const c of F.c) { pos.push(c[0] - .5, c[1] - .5, c[2] - .5); col.push(F.s, F.s, F.s); uv.push((t + .01 + (f < 2 ? c[2] : c[0]) * .98) / TN, .01 + (f === 2 || f === 3 ? c[2] : c[1]) * .98); }
+    idx.push(n, n + 1, n + 2, n, n + 2, n + 3); });
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); return g;
+}
+function updateHeld() {
+  const it = inv[slot], id = it ? it.id : 0; if (id === heldId) return; heldId = id; if (held) handArm.remove(held); held = null; if (!id) return;
+  if (id === APPLE) { if (!geos[id]) { const g = new THREE.PlaneGeometry(.42, .42), u = g.attributes.uv; for (let i = 0; i < u.count; i++) u.setX(i, (10 + .01 + u.getX(i) * .98) / TN); geos[id] = g; }
+    held = new THREE.Mesh(geos[id], appleMat); held.position.set(0, .13, -.42); held.rotation.set(-.4, 0, 0); }
+  else { held = new THREE.Mesh(geos[id] || (geos[id] = blockGeo(id)), mat); held.scale.setScalar(.34); held.position.set(0, .15, -.4); held.rotation.set(.35, .8, 0); }
+  handArm.add(held);
+}
+function updHand(dt, mv, eating) {
+  sw = Math.max(0, sw - dt * 4); const a = Math.sin(sw * Math.PI);
+  handArm.visible = playing && gm !== 3 && !S.dead; updateHeld();
+  if (hAsp !== camera.aspect) { hAsp = handCam.aspect = camera.aspect; handCam.updateProjectionMatrix(); }
+  const bob = Math.sin(tt * 9) * .012 * Math.min(1, mv / 4), ea = eating ? Math.sin(tt * 18) * .03 : 0;
+  handArm.position.set(.44 - (eating ? .14 : 0), -.46 + bob + ea - a * .06, -.62 - a * .18);
+  handArm.rotation.set(.45 - a * .9 + (eating ? .3 : 0), .4 + a * .25, -a * .2);
+}
+
 /* ---------- Commandes tactiles ---------- */
 const tc = document.createElement('div'), joy = { x: 0, y: 0 }; tc.id = 'tc'; document.body.append(tc);
 function clearTouch() { for (const k in keys) keys[k] = false; joy.x = joy.y = 0; const sp = tc.querySelector('#tSpr'); if (sp) sp.classList.remove('on'); }
 if (TOUCH) {
-  tc.innerHTML = '<div id="tcb"><div id="joy"><i></i></div><div class="tb" id="tPut">▣</div><div class="tb" id="tJump">▲</div><div class="tb" id="tBrk">⛏</div><div class="tb" id="tSpr">»</div></div><div class="tb" id="tPause">☰</div>';
+  tc.innerHTML = '<div id="tcb"><div id="joy"><i></i></div><div class="tb" id="tJump">▲</div><div class="tb" id="tSpr">»</div></div><div class="tb" id="tPause">☰</div>';
   const joyEl = tc.querySelector('#joy'), knob = joyEl.firstChild, JR = 50;
   const hold = (id, down, up) => { const e = tc.querySelector('#' + id), end = ev => { ev.preventDefault(); e.classList.remove('on'); up && up(); };
     e.addEventListener('touchstart', ev => { ev.preventDefault(); e.classList.add('on'); down(); }, { passive: false });
     e.addEventListener('touchend', end, { passive: false }); e.addEventListener('touchcancel', end, { passive: false }); };
-  hold('tJump', () => keys[O.keys.jump] = true, () => keys[O.keys.jump] = false);
-  hold('tBrk', () => { keys[O.keys.attack] = true; act(O.keys.attack); }, () => keys[O.keys.attack] = false);
-  hold('tPut', () => { keys[O.keys.use] = true; act(O.keys.use); }, () => keys[O.keys.use] = false);
+  hold('tJump', () => { keys[O.keys.jump] = true; act(O.keys.jump); }, () => keys[O.keys.jump] = false);
   hold('tPause', () => pause());
   const spr = tc.querySelector('#tSpr');
   spr.addEventListener('touchstart', ev => { ev.preventDefault(); const k = O.keys.sprint; keys[k] = !keys[k]; spr.classList.toggle('on', !!keys[k]); }, { passive: false });
-  let jid = null, lid = null, lx = 0, ly = 0;
+  let jid = null, lid = null, lx = 0, ly = 0, sx = 0, sy = 0, mvd = false, lp = null, t0 = 0, lt = 0;
   const moveJoy = t => { const r = joyEl.getBoundingClientRect(), dx = t.clientX - (r.left + r.width / 2), dy = t.clientY - (r.top + r.height / 2), m = Math.min(1, Math.hypot(dx, dy) / JR), a = Math.atan2(dy, dx), x = Math.cos(a) * m, y = Math.sin(a) * m;
     knob.style.transform = `translate(${x * JR}px,${y * JR}px)`; joy.x = m > .2 ? x : 0; joy.y = m > .2 ? y : 0; };
   addEventListener('touchstart', e => {
     if (!playing || !locked || S.dead) return; let used = false;
     for (const t of e.changedTouches) { const tg = t.target; if (!tg.closest || tg.closest('#bar') || tg.closest('.tb')) continue; used = true;
-      if (tg.closest('#joy') && jid === null) { jid = t.identifier; moveJoy(t); } else if (lid === null) { lid = t.identifier; lx = t.clientX; ly = t.clientY; } }
+      if (tg.closest('#joy') && jid === null) { jid = t.identifier; moveJoy(t); } else if (lid === null) { lid = t.identifier; lx = sx = t.clientX; ly = sy = t.clientY; mvd = false; lp = null; t0 = performance.now();
+        lt = setTimeout(() => { if (lid !== null && !mvd) { const it = inv[slot]; lp = it && it.id === APPLE ? O.keys.use : O.keys.attack; keys[lp] = true; act(lp); navigator.vibrate?.(15); } }, 300); } }
     if (used) e.preventDefault(); }, { passive: false });
   addEventListener('touchmove', e => {
     for (const t of e.changedTouches) {
       if (t.identifier === jid) moveJoy(t);
-      else if (t.identifier === lid) { const k = .006 * O.sens / 100; player.yaw -= (t.clientX - lx) * k; player.pitch = Math.max(-1.55, Math.min(1.55, player.pitch + (O.invert ? 1 : -1) * (t.clientY - ly) * k)); lx = t.clientX; ly = t.clientY; } }
+      else if (t.identifier === lid) { if (Math.hypot(t.clientX - sx, t.clientY - sy) > 14) mvd = true; const k = .006 * O.sens / 100; player.yaw -= (t.clientX - lx) * k; player.pitch = Math.max(-1.55, Math.min(1.55, player.pitch + (O.invert ? 1 : -1) * (t.clientY - ly) * k)); lx = t.clientX; ly = t.clientY; } }
     if (jid !== null || lid !== null) e.preventDefault(); }, { passive: false });
-  const tend = e => { for (const t of e.changedTouches) { if (t.identifier === jid) { jid = null; joy.x = joy.y = 0; knob.style.transform = ''; } if (t.identifier === lid) lid = null; } };
+  const tend = e => { for (const t of e.changedTouches) { if (t.identifier === jid) { jid = null; joy.x = joy.y = 0; knob.style.transform = ''; } if (t.identifier === lid) { clearTimeout(lt); if (lp) { keys[lp] = false; lp = null; } else if (!mvd && performance.now() - t0 < 300) act(O.keys.use); lid = null; } } };
   addEventListener('touchend', tend); addEventListener('touchcancel', tend);
   document.addEventListener('gesturestart', e => e.preventDefault());
 }
@@ -500,12 +554,14 @@ function loop(now) {
       const spr = keys[K.sprint] && f > 0 && S.food > 6, sp = spr ? 5.6 : 4.3, c = Math.cos(player.yaw), sn = Math.sin(player.yaw);
       let vx = -sn * f + c * s, vz = -c * f - sn * s; const l = Math.hypot(vx, vz); if (l > 0) { const mg = Math.min(1, l); vx = vx / l * mg; vz = vz / l * mg; }
       player.v.x = vx * sp; player.v.z = vz * sp;
-      if (keys[K.jump] && player.ground) { player.v.y = 8; S.exh += spr ? .2 : .05; }
-      player.v.y -= 25 * dt; move('x', dt); move('y', dt); move('z', dt);
+      const fly = gm === 3 || (gm === 1 && flying); if (fly) { player.v.x *= 2.2; player.v.z *= 2.2; player.v.y = ((keys[K.jump] ? 1 : 0) - (keys[K.sprint] ? 1 : 0)) * 9; }
+      else { if (keys[K.jump] && player.ground) { player.v.y = 8; S.exh += spr ? .2 : .05; } player.v.y -= 25 * dt; }
+      if (gm === 3) player.p.addScaledVector(player.v, dt); else { move('x', dt); move('y', dt); move('z', dt); }
+      if (flying && player.ground) flying = false;
       // chute
       if (!player.ground) peak = Math.max(peak, player.p.y); else { if (!wasG && peak - player.p.y > 3) hurt(Math.ceil(peak - player.p.y - 3)); peak = player.p.y; } wasG = player.ground;
       // faim, régénération, famine
-      const dif = O.dif; S.exh += l * sp * dt * (spr ? .1 : .02);
+      const dif = gm === 1 || gm === 3 ? 0 : O.dif; S.exh += l * sp * dt * (spr ? .1 : .02);
       if (dif === 0) { S.food = 20; S.exh = 0; } else if (S.exh >= 4) { S.exh -= 4; if (S.sat > 0) S.sat = Math.max(0, S.sat - 1); else S.food = Math.max(0, S.food - 1); }
       if (S.hp < 20 && (dif === 0 || S.food >= 18)) { S.regen += dt; if (S.regen >= (dif === 0 ? 1.5 : 4)) { S.regen = 0; S.hp++; S.exh += 1.5; } } else S.regen = 0;
       if (S.food <= 0 && dif > 0) { S.starve += dt; if (S.starve >= 4) { S.starve = 0; if (dif === 3 || S.hp > (dif === 2 ? 1 : 10)) hurt(1); } } else S.starve = 0;
@@ -522,9 +578,9 @@ function loop(now) {
   } else {
     const a = tt * .06, h = heightAt(0, 0); camera.position.set(Math.cos(a) * 40, h + 24, Math.sin(a) * 40); camera.lookAt(0, h - 6, 0); stream(0, 0);
   }
-  const r = playing && locked && !S.dead ? target() : null;
+  const r = playing && locked && !S.dead && gm < 2 ? target() : null;
   outline.visible = !!r; if (r) outline.position.set(r.hit[0] + .5, r.hit[1] + .5, r.hit[2] + .5);
-  renderer.render(scene, camera);
+  updHand(dt, playing && locked ? Math.hypot(player.v.x, player.v.z) : 0, eatT > 0); renderer.clear(); renderer.render(scene, camera); if (handArm.visible) { renderer.clearDepth(); renderer.render(handScene, handCam); }
 }
 setInterval(() => { if (playing && !S.dead) saveWorld(); }, 30000);
 addEventListener('beforeunload', () => { if (playing && !S.dead) saveWorld(); });
