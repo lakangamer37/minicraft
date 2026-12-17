@@ -95,6 +95,11 @@
   .item.on{background:linear-gradient(90deg,rgba(111,154,69,.45),transparent)}
   .kr:nth-child(odd){background:rgba(255,255,255,.05)}
   .in:focus{box-shadow:0 0 0 .15em #7fae4f}
+
+  .scr.wood.clear{background:rgba(25,14,6,.6)}
+  .pbadge{position:absolute;left:.8em;top:.8em;display:flex;align-items:center;gap:.6em;padding:.3em .9em .3em .3em;background:linear-gradient(#8a6238,#6b4a2b);border:.2em solid #2b1a0d;border-radius:.4em;box-shadow:inset 0 .12em 0 #b98b57,0 .15em 0 #1d1107;cursor:pointer}
+  .pbadge canvas{width:2.4em;height:2.4em;image-rendering:pixelated;border:.15em solid #2b1a0d;background:#2b1a0d}
+  #tView{right:70px;top:14px;width:48px;height:48px;font-size:20px}
 </style>
 </head>
 <body>
@@ -110,7 +115,7 @@
 import * as THREE from 'three';
 
 /* ---------- Monde infini ---------- */
-const TOUCH = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
+const TOUCH = matchMedia('(pointer:coarse)').matches;
 const CS = 16, H = 64, TN = 11, TL = 16, APPLE = 20;
 let SI = 1, SO = 1.7;
 const setSeed = s => { SI = s % 100000; SO = (s % 9973) * 1.7; };
@@ -149,7 +154,7 @@ const ATL = document.createElement('canvas'); ATL.width = TL * TN; ATL.height = 
     return [0, 0, 0, 0]; });
   g.putImageData(im, 0, 0);
 }
-const ATLURL = ATL.toDataURL();
+let ATLURL = ATL.toDataURL(); const ATLURL0 = ATLURL;
 const atlasTex = new THREE.CanvasTexture(ATL);
 atlasTex.magFilter = atlasTex.minFilter = THREE.NearestFilter; atlasTex.generateMipmaps = false; atlasTex.colorSpace = THREE.SRGBColorSpace;
 
@@ -257,11 +262,11 @@ function raycast(o, d, max = 5) {
   return null;
 }
 const dir = new THREE.Vector3(), eye = new THREE.Vector3();
-function target() { camera.getWorldDirection(dir); eye.set(player.p.x, player.p.y + EYE, player.p.z); return raycast(eye, dir); }
+function target() { const cp = Math.cos(player.pitch); dir.set(-Math.sin(player.yaw) * cp, Math.sin(player.pitch), -Math.cos(player.yaw) * cp); eye.set(player.p.x, player.p.y + EYE, player.p.z); return raycast(eye, dir); }
 
 /* ---------- Options, sauvegardes, sons ---------- */
 const DEF = { fov: 70, sens: 100, rd: TOUCH ? 5 : 8, bright: 50, gui: TOUCH ? 1.5 : 2, fps: TOUCH ? 60 : 260, bob: true, invert: false, fog: true, vol: 100, dbg: false, dif: 2,
-  keys: { forward: 'KeyW', left: 'KeyA', back: 'KeyS', right: 'KeyD', jump: 'Space', sprint: 'ShiftLeft', attack: 'Mouse0', use: 'Mouse2',
+  keys: { forward: 'KeyW', left: 'KeyA', back: 'KeyS', right: 'KeyD', jump: 'Space', sprint: 'ShiftLeft', view: 'F5', attack: 'Mouse0', use: 'Mouse2',
           s1: 'Digit1', s2: 'Digit2', s3: 'Digit3', s4: 'Digit4', s5: 'Digit5', s6: 'Digit6', s7: 'Digit7', s8: 'Digit8', s9: 'Digit9' } };
 let O = {}; try { O = JSON.parse(localStorage.mc_opts) || {}; } catch {}
 O = { ...DEF, ...O, keys: { ...DEF.keys, ...O.keys } };
@@ -300,7 +305,7 @@ function renderInv() {
   bar.replaceChildren();
   inv.forEach((it, i) => { const s = el('div', 'slot' + (i === slot ? ' on' : ''));
     if (it) { const t = el('div', 'ic'), tl = it.id === APPLE ? 10 : BT[it.id][1]; t.style.cssText = `background:url(${ATLURL}) ${tl / (TN - 1) * 100}% 0/${TN * 100}% 100%;`; s.append(t); if (it.n > 1) s.append(el('span', 'cnt', it.n)); }
-    s.addEventListener('pointerdown', ev => { ev.stopPropagation(); selectSlot(i); }); bar.append(s); });
+    s.addEventListener('pointerdown', ev => { ev.preventDefault(); ev.stopPropagation(); selectSlot(i); }); bar.append(s); });
 }
 function selectSlot(i) { slot = i; renderInv(); }
 function addItem(id, n) {
@@ -333,19 +338,20 @@ let lm; try { navigator.keyboard.getLayoutMap().then(m => lm = m).catch(() => {}
 const KN = { Space: 'Espace', ShiftLeft: 'Maj gauche', ShiftRight: 'Maj droite', ControlLeft: 'Ctrl gauche', AltLeft: 'Alt', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→', Enter: 'Entrée', Tab: 'Tab', Mouse0: 'Clic gauche', Mouse1: 'Clic molette', Mouse2: 'Clic droit' };
 const label = c => KN[c] || ((lm && lm.get(c)) || c.replace(/^(Key|Digit)/, '')).toUpperCase();
 const ACT = [['forward', 'Avancer'], ['left', 'Aller à gauche'], ['back', 'Reculer'], ['right', 'Aller à droite'], ['jump', 'Sauter'],
-  ['attack', 'Attaquer / Détruire'], ['use', 'Utiliser / Poser un bloc'], ['s1', 'Emplacement 1'], ['s2', 'Emplacement 2'], ['s3', 'Emplacement 3'], ['s4', 'Emplacement 4'], ['s5', 'Emplacement 5'], ['s6', 'Emplacement 6'], ['s7', 'Emplacement 7'], ['s8', 'Emplacement 8'], ['s9', 'Emplacement 9'], ['sprint', 'Sprint']];
+  ['attack', 'Attaquer / Détruire'], ['use', 'Utiliser / Poser un bloc'], ['s1', 'Emplacement 1'], ['s2', 'Emplacement 2'], ['s3', 'Emplacement 3'], ['s4', 'Emplacement 4'], ['s5', 'Emplacement 5'], ['s6', 'Emplacement 6'], ['s7', 'Emplacement 7'], ['s8', 'Emplacement 8'], ['s9', 'Emplacement 9'], ['sprint', 'Sprint'], ['view', 'Changer de perspective']];
 
 function act(c) {
   if (!playing || !locked || S.dead) return; const K = O.keys;
   if (c === K.jump && gm === 1) { const n = performance.now(); if (n - jt < 300) flying = !flying; jt = n; }
+  if (c === K.view) view = (view + 1) % 3;
   if (c === K.attack) { doBreak(); brkT = .28; }
   if (c === K.use) { doPut(); putT = .25; }
   for (let i = 1; i <= 9; i++) if (c === K['s' + i]) selectSlot(i - 1);
 }
 function bind(c) { if (!capt) return false; if (c !== 'Escape') O.keys[capt] = c; saveOpts(); controls(ctlBack); return true; }
-addEventListener('keydown', e => { if (bind(e.code)) { e.preventDefault(); return; } keys[e.code] = true; if (!e.repeat) { act(e.code); if (e.code === 'F3') { e.preventDefault(); O.dbg = !O.dbg; saveOpts(); updDbg(); } } if (playing && e.code === 'Space') e.preventDefault(); });
+addEventListener('keydown', e => { if (bind(e.code)) { e.preventDefault(); return; } keys[e.code] = true; if (!e.repeat) { act(e.code); if (e.code === 'F3') { e.preventDefault(); O.dbg = !O.dbg; saveOpts(); updDbg(); } } if (playing && (e.code === 'Space' || e.code === O.keys.view)) e.preventDefault(); });
 addEventListener('keyup', e => keys[e.code] = false);
-addEventListener('mousedown', e => { if (bind('Mouse' + e.button)) return; keys['Mouse' + e.button] = true; act('Mouse' + e.button); });
+addEventListener('mousedown', e => { if (bind('Mouse' + e.button)) return; if (TOUCH || (e.target.closest && e.target.closest('#bar'))) return; keys['Mouse' + e.button] = true; act('Mouse' + e.button); });
 addEventListener('mouseup', e => keys['Mouse' + e.button] = false);
 addEventListener('wheel', e => { if (playing && locked) selectSlot((slot + (e.deltaY > 0 ? 1 : 8)) % 9); });
 addEventListener('contextmenu', e => e.preventDefault());
@@ -358,7 +364,7 @@ document.addEventListener('pointerlockerror', () => { if (playing && ui.style.di
 const el = (t, c, h) => { const e = document.createElement(t); if (c) e.className = c; if (h != null) e.innerHTML = h; return e; };
 const btn = (t, fn, c = '') => { const b = el('button', 'b ' + c, t); b.onclick = () => { snd(500, .04); fn && fn(); }; if (!fn) b.disabled = true; return b; };
 const row = (...k) => { const r = el('div', 'row'); r.append(...k); return r; };
-function screen(c, ...k) { if (TOUCH) { locked = false; tc.style.display = 'none'; clearTouch(); } ui.replaceChildren(); const s = el('div', 'scr ' + c); s.append(...k); ui.append(s); ui.style.display = 'block'; }
+function screen(c, ...k) { if (TOUCH) { locked = false; tc.style.display = 'none'; clearTouch(); } ui.replaceChildren(); const s = el('div', 'scr ' + c + (playing && c === 'wood' ? ' clear' : '')); s.append(...k); ui.append(s); ui.style.display = 'block'; }
 function slider(label, key, min, max, fmt = v => v, cls = 'half') {
   const l = el('label', 'b sl ' + cls), i = el('input'), t = el('span');
   i.type = 'range'; i.min = min; i.max = max; i.value = O[key]; l.append(t, i);
@@ -373,7 +379,7 @@ function toggle(label, key, cls = 'half') {
 /* ---------- Menus ---------- */
 function title() {
   playing = false; cur = null; hud(false);
-  screen('title', el('h1', 'logo', 'MINI<b>CRAFT</b>'), el('p', 'splash', 'Taillé dans le chêne !'),
+  screen('title', badge(title), el('h1', 'logo', 'MINI<b>CRAFT</b>'), el('p', 'splash', 'Taillé dans le chêne !'),
     btn('Solo', worldList), btn('Multijoueur', multi), btn('Minecraft Realms'),
     row(btn('Options...', () => options(title), 'half'), btn('Quitter le jeu', quit, 'half')));
 }
@@ -389,10 +395,10 @@ function options(back) {
   const again = () => options(back);
   screen('wood', el('h2', null, 'Options'),
     row(slider('FOV', 'fov', 30, 110, v => v === 70 ? 'Normal' : v), diffBtn()),
-    row(btn('Paramètres en ligne...', null, 'half'), btn('Personnalisation du skin...', null, 'half')),
+    row(btn('Paramètres en ligne...', null, 'half'), btn('Personnalisation du skin...', () => skinScreen(again), 'half')),
     row(btn('Musique et sons...', () => sounds(again), 'half'), btn('Paramètres vidéo...', () => video(again), 'half')),
     row(btn('Commandes...', () => controls(again), 'half'), btn('Langue...', null, 'half')),
-    row(btn('Paramètres du chat...', null, 'half'), btn('Packs de ressources...', null, 'half')),
+    row(btn('Paramètres du chat...', null, 'half'), btn('Packs de ressources...', () => packScreen(again), 'half')),
     row(btn('Accessibilité...', () => access(again), 'half'), btn('Télémétrie...', null, 'half')),
     btn('Terminé', back));
 }
@@ -440,7 +446,7 @@ function worldList() {
     it.ondblclick = () => startWorld(w); list.append(it);
   });
   const go = btn('Jouer au monde sélectionné', () => startWorld(sel));
-  const del = btn('Supprimer', () => { if (sel && confirm('Supprimer « ' + sel.name + ' » ?')) { localStorage.removeItem('mcw_' + sel.id); worldList(); } }, 'half');
+  const del = btn('Supprimer', () => sel && confirmDel(sel), 'half');
   go.disabled = del.disabled = true;
   screen('wood', el('h2', null, 'Sélectionner un monde'), list, go, row(btn('Créer un nouveau monde', createWorld, 'half'), del), btn('Retour', title));
 }
@@ -461,7 +467,7 @@ function startWorld(w) {
 }
 function resume() { ui.style.display = 'none'; if (TOUCH) { locked = true; tc.style.display = 'block'; if (!document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {}); } else renderer.domElement.requestPointerLock(); }
 function pause() {
-  screen('pause', el('h2', null, 'Menu du jeu'), btn('Retour au jeu', resume),
+  screen('pause', badge(pause), el('h2', null, 'Menu du jeu'), btn('Retour au jeu', resume),
     row(btn('Progrès', null, 'half'), btn('Statistiques', null, 'half')),
     row(btn('Options...', () => options(pause), 'half'), btn('Ouvrir sur le LAN', null, 'half')),
     btn('Sauvegarder et quitter', () => { saveWorld(); title(); }));
@@ -478,8 +484,7 @@ function modeBtn() { const b = btn('', () => { newMode = (newMode + 1) % 4; set(
 renderer.autoClear = false;
 const handScene = new THREE.Scene(), handCam = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.05, 10), handArm = new THREE.Group();
 handScene.add(new THREE.AmbientLight(0xffffff, .75)); { const dl = new THREE.DirectionalLight(0xffffff, .8); dl.position.set(1, 1, 1); handScene.add(dl); }
-{ const skin = new THREE.Mesh(new THREE.BoxGeometry(.2, .2, .75), new THREE.MeshLambertMaterial({ color: 0xc08a5e }));
-  const sleeve = new THREE.Mesh(new THREE.BoxGeometry(.215, .215, .4), new THREE.MeshLambertMaterial({ color: 0x2f8f9d })); sleeve.position.z = .27; handArm.add(skin, sleeve); }
+
 handScene.add(handArm);
 const appleMat = new THREE.MeshBasicMaterial({ map: atlasTex, transparent: true, alphaTest: .5, side: THREE.DoubleSide }), geos = {};
 let sw = 0, held = null, heldId = -1, hAsp = 0;
@@ -501,24 +506,124 @@ function updateHeld() {
 }
 function updHand(dt, mv, eating) {
   sw = Math.max(0, sw - dt * 4); const a = Math.sin(sw * Math.PI);
-  handArm.visible = playing && gm !== 3 && !S.dead; updateHeld();
+  handArm.visible = playing && gm !== 3 && !S.dead && view === 0; updateHeld();
   if (hAsp !== camera.aspect) { hAsp = handCam.aspect = camera.aspect; handCam.updateProjectionMatrix(); }
   const bob = Math.sin(tt * 9) * .012 * Math.min(1, mv / 4), ea = eating ? Math.sin(tt * 18) * .03 : 0;
   handArm.position.set(.44 - (eating ? .14 : 0), -.46 + bob + ea - a * .06, -.62 - a * .18);
   handArm.rotation.set(.45 - a * .9 + (eating ? .3 : 0), .4 + a * .25, -a * .2);
 }
 
+/* ---------- Skin, pseudo & modèle du joueur ---------- */
+const SKIN0 = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAEAAAABACAYAAACqaXHeAAAFhElEQVR4Xu1a328UVRjdR6UUKJFIKL90oa4Vs1TwgRItUvlljMYSjVIDBAzUloZkg5pIDFWJUE3UpyaQiokJSWM0PPjrwcAjT/2fPufc2TN++82dGcruTrfbOcnJ3L33u7f3nPvd2dm5LZUyMLitV8Bdm59wV5bBHRt65JNj1VTa8VYcKLi6Y72jNgCEyMlDe+Wbk/ujK9hVBlD8wJY1iQaUy+UGoq4rDODq223Auq43QItFBoB6O6wKA3ziswwYqwx0jwEU/vzWta6Mu781wMeuMYDCNZkZ+ivPRztex6HSv0ZAiHquv8eJfam8QV7cGbK6s1de2B7eBypbe9yNELGogwGMQx/0xRho57g0Kuk5ws4nd2gDwD3b1zkhELhvV5+7kvh8eHCjjAxucnEwhDHogzqOow1Ie46w88kdbtKbw1ULhQfC+rHS/Nwrf89ekvvf1+Th3Izc/64WlK/Ib5+ekv27N7oYxKIP+kbbJRgTY0Nw2nOEnU/ucCu1JUjlbevCVe0PtwLK1Wf75NcvLsif16fd9feZaZmvfSj/ztZk/uM3HRGDWPRBX5QxFsbE56znCDuf3MFUDbfBWik//aTceH9Y5s8fkeHKU048MPbKrPx19aITjzIAUxCDWPRBX4yhx9RiuT30drDzyR3RZIMVC9O2T66PDcncmdfk5qkDgbij8sfVc/LPV7Xo6+3BzUvyy+QxmQme+RGDWPRBX4zB1acBPvEdYwDTHml7brQqP02+LbfPvx79oPnx9Ggg8JB8dvjlBv5w+lX58uQBF4NY9EFfjOG2QH07UHzSc4SdT+7grzeKnr943K3otx8clCvHq3L5yB6ZHh10YsHP39onX7970BFlxCD254kTru/tj94Ir/XxaCQzgKRxdj7LjvdOLIpmpVJpoI2PYXEx9jAUPRQFbaWzZ9OZhYWFcBwwKGNLvjO0O7ra8CWjFQbYR2KyJQZQfJ2r24AgA7R49zeaRSsMsKnfzi3QtAF7KzUBB54Zd9ejw3cbqNts+/DQrJSuXfuf4+NSunVLSnfuuBsmvip580Sdo44HUQdR5L17Ifk5KZ4xtp39ySxQ4OMYALo/OjEREmVOvG5CJJ4T0vGgFq3JcXQsBbIPDbXtj2NAksCsdu8EOUlMEBmhRep40E5Ykyusx7eG2XY7RhayBGa1u7TnBFDWf5wG6LqkeMZBoC5bgTqb8soAHYN9rxkJITF5LZpl1utYGmBFq/54KCNvBA9f+P2hiTodY9ut3hh8BlCczoBEA7QYmKEN8AnThnEL+PrUU91nwNzl8Ugg61tqgM2AtPaYILv63LPWAKatR7Q2RIuzBuDqM8DV12Os3hgoLElgpgF2D2YZYL8FfLEJBtgVtgb4tojVG8OjGJDWHjOAgqwofk6L91CLSzLAZsiSDBgZGREwSSDrGTc1NdXASBCuzABSr36SATqeMSwH/bQ4a4AzQRnAdr1FrN4YKCxJYFa73iK4WgNBd7NUBuibKttdDLdJQN6EkwygSF+GLJsBvgxqMCEQlhbPGF1nV7jhBhjQd49YkgEFChQoUKBAgQIFChQoUKBAgQLNounDVbwVauXhZ95o2gBz/r/6DNAZsNiGf4BoN1pqwEIb/gWm1eDLTf2WV9O+BOXbXjJ6nU7qV+m+/yewZwfLjUc1IKndidLnBDz9pRG6XZ8krSQD0tpjBmhxMCGtvSsNaPX5f7uhxfkEWgPs8bo+1PCd7fkOPjTtfHIHxfmOupZiQNbRV0cbkJbiWe3WAH2sZQ1ghvBYbEUZQNp2e7hJYVEmqNX3bRE7n9yRJTCr3aa4zwBtUscZwFPjJIGsTzpdbhB/Jr7HG7JDGdQxWyDr+Dyr3bfCOgtWhQGkE6pucK5sMqTVBvwH+QeX13iz8VkAAAAASUVORK5CYII=', PX = 1.8 / 32, SH = [.8, .8, 1, .5, .9, .7];
+let pname = localStorage.mc_name || 'Joueur', skinSlim = !!O.slim, view = 0, ph = 0, model = null, parts = {}, handSkin = null;
+const skinCv = document.createElement('canvas'); skinCv.width = skinCv.height = 64;
+const skinTex = new THREE.CanvasTexture(skinCv); skinTex.magFilter = skinTex.minFilter = THREE.NearestFilter; skinTex.generateMipmaps = false; skinTex.colorSpace = THREE.SRGBColorSpace;
+const skinMat = new THREE.MeshBasicMaterial({ map: skinTex, vertexColors: true, alphaTest: .5 });
+const tagCv = document.createElement('canvas'); tagCv.width = 256; tagCv.height = 48;
+const tagTex = new THREE.CanvasTexture(tagCv); tagTex.colorSpace = THREE.SRGBColorSpace;
+const tag = new THREE.Sprite(new THREE.SpriteMaterial({ map: tagTex, transparent: true, depthTest: false })); tag.scale.set(1.6, .3, 1); tag.position.y = 2.15;
+function setNameTag() { const g = tagCv.getContext('2d'); g.clearRect(0, 0, 256, 48); g.font = 'bold 28px sans-serif'; g.textAlign = 'center'; const w = g.measureText(pname).width + 16;
+  g.fillStyle = 'rgba(0,0,0,.5)'; g.fillRect(128 - w / 2, 4, w, 40); g.fillStyle = '#fff'; g.fillText(pname, 128, 35); tagTex.needsUpdate = true; }
+function sbox(w, h, d, u, v, g = 0) { // boîte dont les UV suivent la disposition des skins Minecraft
+  const geo = new THREE.BoxGeometry(w * PX + g, h * PX + g, d * PX + g), uv = geo.attributes.uv, col = [];
+  [[u, v + d, d, h], [u + d + w, v + d, d, h], [u + d, v, w, d], [u + d + w, v, w, d], [u + 2 * d + w, v + d, w, h], [u + d, v + d, w, h]].forEach(([x, y, a, b], i) => {
+    const t = i === 2 || i === 3, ya = t ? y + b : y, yb = t ? y : y + b;
+    [[x, ya], [x + a, ya], [x, yb], [x + a, yb]].forEach(([px, py], k) => uv.setXY(i * 4 + k, px / 64, 1 - py / 64)); });
+  for (let i = 0; i < 24; i++) col.push(SH[i >> 2], SH[i >> 2], SH[i >> 2]);
+  geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); return geo;
+}
+function limb(w, h, d, u, v, ou, ov, off) {
+  const g = new THREE.Group(), m = new THREE.Mesh(sbox(w, h, d, u, v), skinMat), o = new THREE.Mesh(sbox(w, h, d, ou, ov, PX * .9), skinMat);
+  m.position.y = o.position.y = off * PX; g.add(m, o); return g;
+}
+function buildModel() {
+  if (model) scene.remove(model); const aw = skinSlim ? 3 : 4; model = new THREE.Group(); parts = {};
+  const mk = (k, x, y, g) => { g.position.set(x * PX, y * PX, 0); model.add(g); parts[k] = g; };
+  mk('head', 0, 24, limb(8, 8, 8, 0, 0, 32, 0, 4)); mk('body', 0, 18, limb(8, 12, 4, 16, 16, 16, 32, 0));
+  mk('rarm', 4 + aw / 2, 22, limb(aw, 12, 4, 40, 16, 40, 32, -4)); mk('larm', -(4 + aw / 2), 22, limb(aw, 12, 4, 32, 48, 48, 48, -4));
+  mk('rleg', 2, 12, limb(4, 12, 4, 0, 16, 0, 32, -6)); mk('lleg', -2, 12, limb(4, 12, 4, 16, 48, 0, 48, -6));
+  model.add(tag); model.visible = false; scene.add(model);
+}
+function buildHand() { if (handSkin) handArm.remove(handSkin); handSkin = limb(skinSlim ? 3 : 4, 12, 4, 40, 16, 40, 32, 0); handSkin.rotation.x = Math.PI / 2; handSkin.scale.setScalar(1.15); handArm.add(handSkin); }
+function placeCam(bob) { // F5 : 0 = 1re personne, 1 = derrière, 2 = devant
+  const ex = player.p.x, ey = player.p.y + EYE + bob, ez = player.p.z;
+  if (view === 0) { camera.position.set(ex, ey, ez); camera.rotation.set(player.pitch, player.yaw, 0); return; }
+  const cp = Math.cos(player.pitch), dx = -Math.sin(player.yaw) * cp, dy = Math.sin(player.pitch), dz = -Math.cos(player.yaw) * cp, sg = view === 1 ? -1 : 1; let t = 0;
+  while (t < 4) { const n = t + .2; if (solid(Math.floor(ex + dx * n * sg), Math.floor(ey + dy * n * sg), Math.floor(ez + dz * n * sg))) break; t = n; }
+  camera.position.set(ex + dx * t * sg, ey + dy * t * sg, ez + dz * t * sg); camera.rotation.set(view === 1 ? player.pitch : -player.pitch, view === 1 ? player.yaw : player.yaw + Math.PI, 0);
+}
+function animModel(dt) {
+  model.visible = playing && view !== 0 && gm !== 3 && !S.dead; if (!model.visible) return;
+  const sp = Math.hypot(player.v.x, player.v.z), amp = player.ground ? Math.min(1, sp / 4) * .9 : .3; ph += dt * sp * 2; const q = Math.sin(ph) * amp;
+  model.position.set(player.p.x, player.p.y, player.p.z); model.rotation.y = player.yaw; parts.head.rotation.x = player.pitch;
+  parts.rleg.rotation.x = q; parts.lleg.rotation.x = -q; parts.larm.rotation.x = q; parts.rarm.rotation.x = -q - Math.sin(sw * Math.PI) * 1.6; tag.visible = view === 2;
+}
+function loadSkin(url, slim, done) {
+  const im = new Image(); im.onerror = () => done && done(false);
+  im.onload = () => {
+    if (im.width !== 64 || (im.height !== 64 && im.height !== 32)) { done && done(false); return; }
+    const g = skinCv.getContext('2d'); g.clearRect(0, 0, 64, 64); g.drawImage(im, 0, 0);
+    if (im.height === 32) { const fl = (sx, sy, dx, dy) => [[4, 0, 4, 4, 4], [8, 0, 4, 4, 8], [0, 4, 4, 12, 8], [4, 4, 4, 12, 4], [8, 4, 4, 12, 0], [12, 4, 4, 12, 12]].forEach(([x, y, w, h, t]) => { g.save(); g.translate(dx + t + w, dy + y); g.scale(-1, 1); g.drawImage(im, sx + x, sy + y, w, h, 0, 0, w, h); g.restore(); }); fl(0, 16, 16, 48); fl(40, 16, 32, 48); }
+    skinSlim = slim === null ? im.height === 64 && g.getImageData(55, 20, 1, 1).data[3] === 0 : slim; O.slim = skinSlim; saveOpts();
+    skinTex.needsUpdate = true; buildModel(); buildHand(); refreshBadge(); done && done(true);
+  };
+  im.src = url;
+}
+function setAtlas(url, done) {
+  const im = new Image(); im.onerror = () => done(false);
+  im.onload = () => { if (im.width !== im.height * TN) { done(false); return; } ATL.width = im.width; ATL.height = im.height; ATL.getContext('2d').drawImage(im, 0, 0);
+    atlasTex.dispose(); atlasTex.needsUpdate = true; ATLURL = ATL.toDataURL(); renderInv(); done(true); };
+  im.src = url;
+}
+const saveAs = (url, name) => { const a = document.createElement('a'); a.href = url; a.download = name; a.click(); };
+function pick(cb) { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/png'; i.onchange = () => { const f = i.files[0]; if (!f) return; const r = new FileReader(); r.onload = () => cb(r.result); r.readAsDataURL(f); }; i.click(); }
+function drawHead(c) { const g = c.getContext('2d'); g.clearRect(0, 0, 8, 8); g.drawImage(skinCv, 8, 8, 8, 8, 0, 0, 8, 8); g.drawImage(skinCv, 40, 8, 8, 8, 0, 0, 8, 8); }
+const refreshBadge = () => document.querySelectorAll('.pbadge canvas').forEach(drawHead);
+function badge(back) { const b = el('div', 'pbadge'), c = el('canvas'), n = el('span'); c.width = c.height = 8; drawHead(c); n.textContent = pname; b.append(c, n); b.onclick = () => { snd(500, .04); nameScreen(back); }; return b; }
+function nameScreen(back) {
+  const i = el('input', 'in'); i.value = pname; i.maxLength = 16;
+  screen('wood', el('h2', null, 'Choisir un pseudo'), el('div', 'lbl', 'Ton pseudo'), i,
+    btn('Enregistrer', () => { pname = i.value.trim().slice(0, 16) || 'Joueur'; localStorage.mc_name = pname; setNameTag(); back(); }), btn('Annuler', back));
+}
+function skinScreen(back, msg) {
+  const cv = el('canvas'); cv.width = 16; cv.height = 32; cv.style.cssText = 'width:6em;height:12em;image-rendering:pixelated;background:#2b1a0d;border:.2em solid #a87b4a;border-radius:.3em;flex:none';
+  const g = cv.getContext('2d'), aw = skinSlim ? 3 : 4, d = (sx, sy, w, h, x, y) => g.drawImage(skinCv, sx, sy, w, h, x, y, w, h);
+  d(8, 8, 8, 8, 4, 0); d(20, 20, 8, 12, 4, 8); d(44, 20, aw, 12, 4 - aw, 8); d(36, 52, aw, 12, 12, 8); d(4, 20, 4, 12, 4, 20); d(20, 52, 4, 12, 8, 20);
+  d(40, 8, 8, 8, 4, 0); d(20, 36, 8, 12, 4, 8); d(44, 36, aw, 12, 4 - aw, 8); d(52, 52, aw, 12, 12, 8); d(4, 36, 4, 12, 4, 20); d(4, 52, 4, 12, 8, 20);
+  const m = el('p', 'empty'); m.style.margin = '.2em'; m.textContent = msg || 'Compatible avec les skins Minecraft (PNG 64×64 ou 64×32).';
+  screen('wood', el('h2', null, 'Personnalisation du skin'), cv, m,
+    btn('Importer un skin (.png)', () => pick(url => loadSkin(url, null, ok => { if (ok) { try { localStorage.mc_skin = url; } catch {} } skinScreen(back, ok ? 'Skin appliqué !' : 'Skin invalide : PNG 64×64 ou 64×32 requis.'); }))),
+    btn('Télécharger mon skin (.png)', () => saveAs(skinCv.toDataURL(), 'skin.png')),
+    row(btn('Modèle : ' + (skinSlim ? 'Mince' : 'Classique'), () => { skinSlim = !skinSlim; O.slim = skinSlim; saveOpts(); buildModel(); buildHand(); skinScreen(back); }, 'half'),
+        btn('Réinitialiser', () => { localStorage.removeItem('mc_skin'); loadSkin(SKIN0, null, () => skinScreen(back, 'Skin par défaut.')); }, 'half')),
+    btn('Terminé', back));
+}
+function packScreen(back, msg) {
+  const m = el('p', 'empty'); m.textContent = msg || 'Atlas PNG : 11 textures côte à côte (ex. 176×16). Télécharge les textures actuelles pour les modifier.';
+  screen('wood', el('h2', null, 'Packs de ressources'), m,
+    btn('Importer des textures (.png)', () => pick(url => setAtlas(url, ok => { if (ok) { try { localStorage.mc_tex = url; } catch {} } packScreen(back, ok ? 'Textures appliquées !' : 'Image invalide : il faut 11 tuiles carrées côte à côte.'); }))),
+    btn('Télécharger les textures (.png)', () => saveAs(ATL.toDataURL(), 'textures.png')),
+    btn('Réinitialiser les textures', () => { localStorage.removeItem('mc_tex'); setAtlas(ATLURL0, () => packScreen(back, 'Textures par défaut.')); }), btn('Terminé', back));
+}
+function confirmDel(w) {
+  const p = el('p', 'empty'); p.textContent = '« ' + w.name + ' » sera supprimé définitivement.';
+  screen('wood', el('h2', null, 'Supprimer ce monde ?'), p, row(btn('Supprimer', () => { localStorage.removeItem('mcw_' + w.id); worldList(); }, 'half'), btn('Annuler', worldList, 'half')));
+}
+setNameTag(); buildModel(); buildHand(); loadSkin(localStorage.mc_skin || SKIN0, localStorage.mc_skin ? !!O.slim : null);
+if (localStorage.mc_tex) setAtlas(localStorage.mc_tex, () => {});
+
 /* ---------- Commandes tactiles ---------- */
 const tc = document.createElement('div'), joy = { x: 0, y: 0 }; tc.id = 'tc'; document.body.append(tc);
 function clearTouch() { for (const k in keys) keys[k] = false; joy.x = joy.y = 0; const sp = tc.querySelector('#tSpr'); if (sp) sp.classList.remove('on'); }
 if (TOUCH) {
-  tc.innerHTML = '<div id="tcb"><div id="joy"><i></i></div><div class="tb" id="tJump">▲</div><div class="tb" id="tSpr">»</div></div><div class="tb" id="tPause">☰</div>';
+  tc.innerHTML = '<div id="tcb"><div id="joy"><i></i></div><div class="tb" id="tJump">▲</div><div class="tb" id="tSpr">»</div></div><div class="tb" id="tView">👁</div><div class="tb" id="tPause">☰</div>';
   const joyEl = tc.querySelector('#joy'), knob = joyEl.firstChild, JR = 50;
   const hold = (id, down, up) => { const e = tc.querySelector('#' + id), end = ev => { ev.preventDefault(); e.classList.remove('on'); up && up(); };
     e.addEventListener('touchstart', ev => { ev.preventDefault(); e.classList.add('on'); down(); }, { passive: false });
     e.addEventListener('touchend', end, { passive: false }); e.addEventListener('touchcancel', end, { passive: false }); };
   hold('tJump', () => { keys[O.keys.jump] = true; act(O.keys.jump); }, () => keys[O.keys.jump] = false);
   hold('tPause', () => pause());
+  hold('tView', () => { view = (view + 1) % 3; });
   const spr = tc.querySelector('#tSpr');
   spr.addEventListener('touchstart', ev => { ev.preventDefault(); const k = O.keys.sprint; keys[k] = !keys[k]; spr.classList.toggle('on', !!keys[k]); }, { passive: false });
   let jid = null, lid = null, lx = 0, ly = 0, sx = 0, sy = 0, mvd = false, lp = null, t0 = 0, lt = 0;
@@ -573,7 +678,7 @@ function loop(now) {
       renderStats();
     }
     const bob = O.bob && locked && player.ground && Math.hypot(player.v.x, player.v.z) > .1 ? Math.sin(tt * 12) * .04 : 0;
-    camera.position.set(player.p.x, player.p.y + EYE + bob, player.p.z); camera.rotation.set(player.pitch, player.yaw, 0);
+    placeCam(bob); animModel(dt);
     stream(player.p.x, player.p.z);
   } else {
     const a = tt * .06, h = heightAt(0, 0); camera.position.set(Math.cos(a) * 40, h + 24, Math.sin(a) * 40); camera.lookAt(0, h - 6, 0); stream(0, 0);
